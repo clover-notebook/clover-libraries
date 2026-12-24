@@ -51,7 +51,7 @@ static void check_numbers(void) {
 
 static void go_wrong(const char *how) {
     int i;
-    char name[16];
+    char name[3] = {0, 0, 0};
     double cell = 0;
     if (!strcmp(how, "bins")) plot_bins(201);
     if (!strcmp(how, "heatmap")) plot_heatmap("A", &cell, 65536, 65536);
@@ -63,7 +63,8 @@ static void go_wrong(const char *how) {
             plot("A", 1, 1);
         }
     for (i = 0; i < 201; i++) {
-        sprintf(name, "%d", i);
+        name[0] = (char)('a' + i / 26);
+        name[1] = (char)('a' + i % 26);
         if (!strcmp(how, "series")) plot(name, 1, 1);
         if (!strcmp(how, "labels")) plot_bar("A", name, 1);
     }
@@ -116,7 +117,7 @@ int main(int count, char **arguments) {
     plot("A", 1, 1);
     /* Cut before the character that does not fit */
     memset(long_name, 'a', 127);
-    strcpy(long_name + 127, "\xC3\xA9");
+    memcpy(long_name + 127, "\xC3\xA9", 3);
     plot_chart("Large numbers", NULL, NULL);
     plot(long_name, -1e300, 1e12);
     plot(long_name, 1e300, -1e12);
