@@ -48,6 +48,10 @@ jobs:
           -DRAYLIB_DIR="$PWD/build/raylib/src"
       - run: cmake --build build/tests --config Release --parallel 4
       - run: ctest --test-dir build/tests -C Release --output-on-failure --parallel 4
+      - if: matrix.name == 'Linux, GCC'
+        run: >
+          python3 tests/examples.py gcc g++ build/others/tinysoundfont
+          build/others/microui build/raylib/src
   files:
     name: Copies and checksums
     runs-on: ubuntu-latest

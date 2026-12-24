@@ -4,6 +4,12 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+/* This file also holds the code of TinySoundFont, so that programs need nothing
+   else. If your program already defines TSF_IMPLEMENTATION in another file,
+   build this one with -DSOUNDFONT_WITHOUT_TSF. */
+#if !defined(SOUNDFONT_WITHOUT_TSF) && !defined(CLOVER_NOTEBOOK)
+#define TSF_IMPLEMENTATION
+#endif
 #include "soundfont.h"
 
 #define CYCLE 256

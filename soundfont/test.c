@@ -1,5 +1,3 @@
-#define TSF_IMPLEMENTATION
-#include "tsf.h"
 #include "soundfont.h"
 #include <stdio.h>
 
