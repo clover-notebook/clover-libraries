@@ -1,0 +1,73 @@
+# Tests each library in C and C++, in every version of both. The pages must be
+# the same with every compiler. Add -DTINYSOUNDFONT_DIR=…, -DMICROUI_DIR=… and
+# -DRAYLIB_DIR=…, the folders of their headers, to test all libraries.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+if(MSVC)
+  # Like a new project of Visual Studio, with every warning as an error
+  add_compile_options(/W4 /WX /sdl /permissive-)
+else()
+  add_compile_options(-Wall -Wextra -Wshadow -Wconversion -Werror)
+endif()
+set(run ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/run.py)
+set(wrong_plot bins,heatmap,null,points,charts,series,labels)
+set(wrong_picture size,channels,null,pictures)
+set(wrong_sound channels,rate,frames,null,size,sounds)
+
+function(add_page_test name page wrong)
+  add_test(NAME ${name} COMMAND ${run} $<TARGET_FILE:${name}> ${page} ${wrong})
+endfunction()
+
+foreach(library plot picture sound stats)
+  # The same file in C++
+  set(copy ${CMAKE_BINARY_DIR}/${library}_test.cpp)
+  configure_file(${library}/test.c ${copy} COPYONLY)
+  foreach(standard 90 99 11 17 23)
+    if(NOT "c_std_${standard}" IN_LIST CMAKE_C_COMPILE_FEATURES)
+      continue()
+    endif()
+    list(APPEND tests ${library}_c${standard})
+    add_executable(${library}_c${standard} ${library}/test.c)
+    set_target_properties(${library}_c${standard} PROPERTIES C_STANDARD ${standard})
+  endforeach()
+  foreach(standard 98 11 14 17 20 23)
+    if(NOT "cxx_std_${standard}" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+      continue()
+    endif()
+    list(APPEND tests ${library}_cpp${standard})
+    add_executable(${library}_cpp${standard} ${copy})
+    set_target_properties(${library}_cpp${standard} PROPERTIES CXX_STANDARD ${standard})
+  endforeach()
+  foreach(test ${tests})
+    set_target_properties(${test} PROPERTIES C_EXTENSIONS OFF CXX_EXTENSIONS OFF)
+    target_link_libraries(${test} PRIVATE clover::${library})
+    if(library STREQUAL stats)
+      add_test(NAME ${test} COMMAND ${run} $<TARGET_FILE:${test}>)
+    else()
+      add_page_test(${test} ${CMAKE_SOURCE_DIR}/${library}/test-page.html
+                    --wrong=${wrong_${library}})
+    endif()
+  endforeach()
+  unset(tests)
+  add_executable(${library}_example ${library}/example.c)
+  target_link_libraries(${library}_example PRIVATE clover::${library} clover::stats)
+endforeach()
+
+add_executable(two_files tests/first.c tests/second.cpp)
+add_page_test(two_files ${CMAKE_SOURCE_DIR}/tests/two-files.html "")
+
+if(TINYSOUNDFONT_DIR)
+  add_executable(soundfont_test soundfont/test.c)
+  target_link_libraries(soundfont_test PRIVATE clover::soundfont)
+  # Its code is not ours to correct.
+  target_compile_options(soundfont_test PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)
+  target_compile_definitions(clover_soundfont PRIVATE _CRT_SECURE_NO_WARNINGS)
+  add_test(NAME soundfont_test COMMAND ${run} $<TARGET_FILE:soundfont_test>)
+endif()
+if(MICROUI_DIR AND RAYLIB_DIR)
+  configure_file(microui_raylib/test.c ${CMAKE_BINARY_DIR}/microui_raylib_test.cpp COPYONLY)
+  add_library(microui_raylib_test OBJECT microui_raylib/test.c
+              ${CMAKE_BINARY_DIR}/microui_raylib_test.cpp)
+  target_include_directories(microui_raylib_test PRIVATE microui_raylib ${MICROUI_DIR}
+                             ${RAYLIB_DIR})
+  target_compile_options(microui_raylib_test PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)
+endif()

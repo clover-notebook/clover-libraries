@@ -1,0 +1,56 @@
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Linux, GCC", os: ubuntu-latest }
+          - { name: "Linux, Clang", os: ubuntu-latest, options: -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ }
+          - { name: "Linux on ARM, GCC", os: ubuntu-24.04-arm }
+          - { name: "Linux 32-bit, GCC", os: ubuntu-latest, options: -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32, packages: gcc-multilib g++-multilib }
+          - { name: "macOS, Apple Clang", os: macos-latest }
+          - { name: "Windows, Visual Studio", os: windows-latest }
+          - { name: "Windows 32-bit, Visual Studio", os: windows-latest, options: -A Win32 }
+          - { name: "Windows, Clang", os: windows-latest, options: -T ClangCL }
+          - { name: "Windows, MinGW as in Code::Blocks", os: windows-latest, options: -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # The libraries that soundfont.h and microui_raylib.h connect to
+      - uses: actions/checkout@v4
+        with:
+          repository: clover-notebook/web-ide-libraries
+          ref: 3eda801b459f836e73247b061f3fff239b67f4633cd6bf55f33826d0ece5868b
+          path: build/others
+      - uses: actions/checkout@v4
+        with:
+          repository: raysan5/raylib
+          ref: "5.5"
+          sparse-checkout: src
+          path: build/raylib
+      - if: matrix.packages
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+      - run: >
+          cmake -S . -B build/tests ${{ matrix.options }}
+          -DTINYSOUNDFONT_DIR="$PWD/build/others/tinysoundfont"
+          -DMICROUI_DIR="$PWD/build/others/microui"
+          -DRAYLIB_DIR="$PWD/build/raylib/src"
+      - run: cmake --build build/tests --config Release --parallel 4
+      - run: ctest --test-dir build/tests -C Release --output-on-failure --parallel 4
+  files:
+    name: Copies and checksums
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node update.mjs --check
