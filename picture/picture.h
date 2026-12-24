@@ -3,6 +3,13 @@
 /* Shows a picture next to the program's output. Pixels go row by row from the
    top left, with 1 (gray), 2 (gray, alpha), 3 (RGB) or 4 (RGBA) bytes each,
    exactly as stb_image loads them. The title can be NULL. */
+/* The same in every program, so that one that builds in Clover Notebook also
+   builds elsewhere, and the other way around. */
+#include <float.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
 #ifdef CLOVER_NOTEBOOK
 #ifdef __cplusplus
 extern "C" {

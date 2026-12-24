@@ -26,14 +26,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The libraries that soundfont.h and microui_raylib.h connect to
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clover-notebook/web-ide-libraries
           ref: 3eda801b459f836e73247b061f3fff239b67f4633cd6bf55f33826d0ece5868b
           path: build/others
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: raysan5/raylib
           ref: "5.5"
@@ -52,5 +52,5 @@ jobs:
     name: Copies and checksums
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: node update.mjs --check

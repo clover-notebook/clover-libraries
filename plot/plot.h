@@ -13,6 +13,13 @@
    plot_heatmap(name, values, rows, columns)
                                       Shows a table of numbers as colors, row by
                                       row from the top. */
+/* The same in every program, so that one that builds in Clover Notebook also
+   builds elsewhere, and the other way around. */
+#include <float.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
 #ifdef CLOVER_NOTEBOOK
 #ifdef __cplusplus
 extern "C" {

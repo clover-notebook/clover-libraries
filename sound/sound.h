@@ -4,6 +4,13 @@
    to 1. With 2 channels, left and right alternate and a frame is one of each.
    The rate is the number of frames per second, such as 44100. The title can be
    NULL. */
+/* The same in every program, so that one that builds in Clover Notebook also
+   builds elsewhere, and the other way around. */
+#include <float.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
 #ifdef CLOVER_NOTEBOOK
 #ifdef __cplusplus
 extern "C" {
