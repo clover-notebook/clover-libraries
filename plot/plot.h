@@ -514,7 +514,13 @@ CLOVER_FUNCTION int clover_digits(double value, int count, char *digits) {
     char text[64];
     const char *from = text;
     int exponent;
-    sprintf(text, "%.*e", count - 1, value < 0 ? -value : value);
+    if (value < 0) value = -value;
+    /* macOS warns about sprintf, and the oldest versions of C have no snprintf. */
+#if defined(__APPLE__)
+    snprintf(text, sizeof text, "%.*e", count - 1, value);
+#else
+    sprintf(text, "%.*e", count - 1, value);
+#endif
     for (; *from && *from != 'e'; from++)
         if (*from >= '0' && *from <= '9' && count-- > 0) *digits++ = *from;
     *digits = 0;
@@ -535,7 +541,13 @@ CLOVER_FUNCTION void clover_format(double value, int precision, char *out) {
         *out++ = digits[0];
         if (length > 1) *out++ = '.';
         for (i = 1; i < length; i++) *out++ = digits[i];
-        sprintf(out, "e%s%d", exponent < 0 ? "" : "+", exponent);
+        *out++ = 'e';
+        *out++ = exponent < 0 ? '-' : '+';
+        if (exponent < 0) exponent = -exponent;
+        if (exponent >= 100) *out++ = (char)('0' + exponent / 100);
+        if (exponent >= 10) *out++ = (char)('0' + exponent / 10 % 10);
+        *out++ = (char)('0' + exponent % 10);
+        *out = 0;
         return;
     }
     if (exponent < 0) {
