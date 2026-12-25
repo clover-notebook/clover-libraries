@@ -25,7 +25,7 @@ Clover Sound adds a player for a sound that a C or C++ program computed.
 
 On Linux, programs that use `<math.h>` need `-lm` at the end of the command. In Code::Blocks, add `m` under **Project > Build options > Linker settings**. In CLion, add `target_link_libraries(your_program m)`.
 
-It works in C from C89 and in C++ from C++98, on Windows, macOS and Linux, with GCC, Clang and Visual Studio. The [checks](../.github/workflows/check.yml) try all of them after every change.
+It works in every version of C, from C89 to C23, and of C++, from C++98 to C++26, on Windows, macOS and Linux, with GCC, Clang and Visual Studio. The [checks](../.github/workflows/check.yml) try all of them after every change.
 
 ## All functions
 

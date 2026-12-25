@@ -21,7 +21,7 @@ Clover Notebook already includes all of it. Elsewhere, you need three files:
 | VS Code, terminal | `gcc main.c soundfont.c -o main -lm` |
 | Visual Studio | **Project > Add Existing Item**, then choose the three files. |
 
-It works in C from C99, on Windows, macOS and Linux. To hear the result, add [sound.h](../sound/README.md) as well.
+It works in C from C99 to C23, on Windows, macOS and Linux. To hear the result, add [sound.h](../sound/README.md) as well.
 
 `soundfont.c` contains the code of TinySoundFont too. If your program already defines `TSF_IMPLEMENTATION` in another file, build `soundfont.c` with `-DSOUNDFONT_WITHOUT_TSF`.
 
