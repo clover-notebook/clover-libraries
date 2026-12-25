@@ -23,7 +23,7 @@ Clover Picture shows pixels from the memory of a C or C++ program as a picture.
 | Visual Studio | **Project > Add Existing Item**, then choose `picture.h`. |
 | Terminal | `gcc main.c -o main` |
 
-It works in C from C89 and in C++ from C++98, on Windows, macOS and Linux, with GCC, Clang and Visual Studio. The [checks](../.github/workflows/check.yml) try all of them after every change.
+It works in every version of C, from C89 to C23, and of C++, from C++98 to C++26, on Windows, macOS and Linux, with GCC, Clang and Visual Studio. The [checks](../.github/workflows/check.yml) try all these systems and compilers after every change.
 
 ## All functions
 

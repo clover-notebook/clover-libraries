@@ -22,7 +22,7 @@ Clover Notebook already includes all of it. Elsewhere, you need raylib and three
 | VS Code, terminal | `gcc main.c microui.c -o main -lraylib -lm`, and what raylib needs on your system |
 | Visual Studio | **Project > Add Existing Item**, then choose the three files. |
 
-It works in C from C99 and in C++ from C++11. The [checks](../.github/workflows/check.yml) compile it with the real raylib 5.5 on Windows, macOS and Linux, but do not open a window.
+It works in C from C99 to C23 and in C++ from C++11 to C++26. The [checks](../.github/workflows/check.yml) compile it with the real raylib 5.5 on Windows, macOS and Linux, but do not open a window.
 
 ## All functions
 
