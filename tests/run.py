@@ -1,11 +1,12 @@
 """Runs a test program and checks the page it saves.
 
-python tests/run.py PROGRAM [EXPECTED_PAGE] [--wrong=NAME,NAME] [--write]
+python tests/run.py PROGRAM [EXPECTED_PAGE] [--wrong=NAME,NAME] [--write] [--opens]
 
 The page must be byte for byte the same as EXPECTED_PAGE. Each NAME is a mistake
 that the program makes on request, which must end it with a message.
---write saves the page as the expected one. Look at it before you commit it."""
-import base64, io, os, re, struct, subprocess, sys, tempfile, wave, zlib
+--write saves the page as the expected one. Look at it before you commit it.
+--opens checks that the program opens its page, with a browser of our own."""
+import base64, io, os, pathlib, re, struct, subprocess, sys, tempfile, time, wave, zlib
 
 
 def decode_png(data):
@@ -61,16 +62,42 @@ def check(page):
             )
 
 
+def opens(folder, environment):
+    """Runs the program with a browser of our own, which writes what it opens."""
+    windows, opened = os.name == "nt", pathlib.Path(folder, "opened")
+    page = "it's & (my) page.html" if windows else "it's a $(page) & \"1\".html"
+    environment.update(CLOVER_OUTPUT=page, DISPLAY=":0")
+    if not windows:
+        for name in ("open", "xdg-open"):
+            script = pathlib.Path(folder, name)
+            script.write_text('#!/bin/sh\nprintf %s "$*" > part && mv part opened\n')
+            script.chmod(0o755)
+        environment["PATH"] = folder + os.pathsep + environment["PATH"]
+    # Not a pipe, which would stay open as long as the browser of Windows
+    with open(os.path.join(folder, "messages"), "w+") as messages:
+        code = subprocess.run(start, cwd=folder, env=environment, stderr=messages).returncode
+        messages.seek(0)
+        said = messages.read()
+    for _ in range(100):
+        if windows or opened.exists():
+            break
+        time.sleep(0.1)
+    right = windows or (opened.exists() and opened.read_text() == page)
+    if code or "did not open" in said or not right or not pathlib.Path(folder, page).exists():
+        sys.exit(f"{program} should open its page: {code} {said}")
+
+
 options = [a for a in sys.argv[1:] if a.startswith("--")]
 program, *expected = [a for a in sys.argv[1:] if not a.startswith("--")]
 # For programs of another system, such as "wine"
 start = os.environ.get("RUN_WITH", "").split() + [os.path.abspath(program)]
-with tempfile.TemporaryDirectory() as folder:
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
     environment = {**os.environ, "CLOVER_OUTPUT": "page.html"}
     run = lambda *more: subprocess.run(
         [*start, *more], cwd=folder, env=environment, capture_output=True, text=True
     )
-    result = run()
+    # Such a program would open its page here already.
+    result = subprocess.CompletedProcess(start, 0) if "--opens" in options else run()
     if result.returncode:
         sys.exit(f"{program} failed: {result.stdout}{result.stderr}")
     if expected:
@@ -90,4 +117,6 @@ with tempfile.TemporaryDirectory() as folder:
             result = run(name)
             if result.returncode != 1 or "Clover Notebook: " not in result.stderr:
                 sys.exit(f"{program} {name} should end with a message: {result}")
+    if "--opens" in options:
+        opens(folder, environment)
 print("OK", program)

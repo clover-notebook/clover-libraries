@@ -41,7 +41,7 @@ For windows, animations and games, use the original [raylib](https://www.raylib.
 ## What we promise
 
 - **The same code everywhere.** A program that builds in Clover Notebook builds elsewhere without a change. Clover Notebook uses the files of this repository, not a version of its own.
-- **Plain C.** `plot.h`, `picture.h`, `sound.h` and `stats.h` work in every version of C, from C89 to C23, and of C++, from C++98 to C++26. `soundfont.h` and `microui_raylib.h` need C99 or newer, like TinySoundFont and raylib. The first four need no other library and no system function.
+- **Plain C.** `plot.h`, `picture.h`, `sound.h` and `stats.h` work in every version of C, from C89 to C23, and of C++, from C++98 to C++26. `soundfont.h` and `microui_raylib.h` need C99 or newer, like TinySoundFont and raylib. The first four need no other library and no system function. The only exception is one you ask for: `#define CLOVER_OPEN_PAGE` opens the saved page in your browser, and starts it through the system.
 - **The same result.** The [checks](.github/workflows/check.yml) build everything with GCC, Clang, Visual Studio and MinGW, and compare what the programs save byte for byte.
 
 ## Change a library

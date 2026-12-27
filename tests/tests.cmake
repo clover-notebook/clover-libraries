@@ -55,6 +55,9 @@ endforeach()
 add_executable(two_files tests/first.c tests/second.cpp)
 add_page_test(two_files ${CMAKE_SOURCE_DIR}/tests/two-files.html "")
 
+add_executable(open_page tests/open.c tests/second.cpp)
+add_test(NAME open_page COMMAND ${run} $<TARGET_FILE:open_page> --opens)
+
 if(TINYSOUNDFONT_DIR)
   add_executable(soundfont_test soundfont/test.c)
   target_link_libraries(soundfont_test PRIVATE clover::soundfont)

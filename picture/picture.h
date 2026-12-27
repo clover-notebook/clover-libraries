@@ -32,8 +32,11 @@ void show_picture(const char *title, const unsigned char *pixels, int width, int
    the program ends: clover-output.html, or the path in the environment variable
    CLOVER_OUTPUT.
 
+   With #define CLOVER_OPEN_PAGE before the include, the page then opens in the
+   browser. Only this uses a function that starts another program.
+
    Everything is in the header, so there is nothing to compile or to link. It is
-   written in C89 without any system function, and is valid C++ as well. */
+   written in C89 without any other system function, and is valid C++ as well. */
 #include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,6 +86,8 @@ typedef struct clover_output {
     size_t picture_bytes, sound_bytes;
     /* Belongs to plot.h */
     void *plot;
+    /* Set if any file of the program defines CLOVER_OPEN_PAGE */
+    void (*open)(const char *path);
 } clover_output;
 
 CLOVER_ONE_COPY clover_output *clover_shared_output = NULL;
@@ -409,6 +414,37 @@ CLOVER_FUNCTION void clover_write_page(FILE *file, const clover_output *output) 
     for (item = output->first; item; item = item->next) item->write(file, item);
     fputs("</html>\n", file);
 }
+#ifdef CLOVER_OPEN_PAGE
+CLOVER_FUNCTION void clover_open_page(const char *path) {
+    clover_bytes command = {NULL, 0, 0};
+#if defined(_WIN32)
+    /* A path can't have quotes there, and % would name a variable. */
+    if (strchr(path, '"') || strchr(path, '%')) return;
+    clover_put_text(&command, "start \"\" \"");
+    clover_put_text(&command, path);
+    clover_put_text(&command, "\"");
+#else
+#if defined(__APPLE__)
+    clover_put_text(&command, "open '");
+#else
+    /* Without a screen, xdg-open could start a browser in the terminal. */
+    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) return;
+    clover_put_text(&command, "xdg-open '");
+#endif
+    /* Not an option, and nothing in it means something to the shell */
+    if (*path == '-') clover_put_text(&command, "./");
+    for (; *path; path++) {
+        if (*path == '\'') clover_put_text(&command, "'\\''");
+        else clover_put(&command, (unsigned char)*path);
+    }
+    clover_put_text(&command, "' </dev/null >/dev/null 2>&1 &");
+#endif
+    clover_put(&command, 0);
+    if (system((const char *)command.data))
+        fputs("Clover Notebook: the browser did not open by itself.\n", stderr);
+    free(command.data);
+}
+#endif
 CLOVER_FUNCTION void clover_save_output(void) {
     const clover_output *output = clover_shared_output;
     const char *path = getenv("CLOVER_OUTPUT");
@@ -424,12 +460,14 @@ CLOVER_FUNCTION void clover_save_output(void) {
         saved = !ferror(file);
         if (fclose(file)) saved = 0;
     }
-    if (saved)
+    if (saved) {
         fprintf(stderr, "Clover Notebook: the charts, pictures and sounds are in %s. "
                         "Open it in a browser.\n", path);
-    else
+        if (output->open) output->open(path);
+    } else {
         fprintf(stderr, "Clover Notebook: could not save %s. Set the environment variable "
                         "CLOVER_OUTPUT to a path that can be written.\n", path);
+    }
 }
 
 CLOVER_FUNCTION clover_output *clover_get_output(void) {
@@ -438,6 +476,9 @@ CLOVER_FUNCTION clover_output *clover_get_output(void) {
         if (atexit(clover_save_output))
             clover_fail("The output can't be saved when the program ends.");
     }
+#ifdef CLOVER_OPEN_PAGE
+    clover_shared_output->open = clover_open_page;
+#endif
     return clover_shared_output;
 }
 CLOVER_FUNCTION clover_item *clover_new_item(
