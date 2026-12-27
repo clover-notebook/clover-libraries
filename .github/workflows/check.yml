@@ -58,3 +58,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: node update.mjs --check
+      - run: node --test plot/chart.test.mjs
+  page:
+    name: Page in Chrome
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node tests/browser.mjs

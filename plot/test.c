@@ -25,10 +25,6 @@ static double infinity(void) {
 }
 
 static void check_numbers(void) {
-    double ticks[60];
-    /* A variable, because some compilers give constants more digits. */
-    volatile double large = 1e300;
-    clover_range range = {0, 1};
     expect_text(0, 4, "0");
     expect_text(1, 4, "1");
     expect_text(-20, 4, "-20");
@@ -38,15 +34,11 @@ static void check_numbers(void) {
     expect_text(100000, 3, "100000");
     expect_text(2.5e-9, 4, "2.5e-9");
     expect_text(-1e300, 4, "-1e+300");
-    expect(clover_floor(2.5) == 2 && clover_floor(-2.5) == -3 && clover_floor(3) == 3 &&
-           clover_floor(-0.25) == -1 && clover_floor(large) == large, "clover_floor");
     expect(clover_is_finite(1e308) && clover_is_finite(0) && clover_is_finite(-5e-324) &&
            !clover_is_finite(infinity()) && !clover_is_finite(-infinity()) &&
            !clover_is_finite(infinity() - infinity()), "clover_is_finite");
-    expect(clover_ticks(range, 5, ticks) == 6 && ticks[0] == 0 && ticks[5] == 1, "clover_ticks");
-    range.from = -DBL_MAX;
-    range.to = DBL_MAX;
-    expect(clover_ticks(range, 5, ticks) == 3 && ticks[1] == 0, "ticks of the largest range");
+    expect_text(1.0 / 3, 15, "0.333333333333333");
+    expect_text(DBL_MAX, 17, "1.7976931348623157e+308");
 }
 
 static void go_wrong(const char *how) {

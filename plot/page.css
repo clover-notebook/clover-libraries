@@ -1,0 +1,102 @@
+/* Charts on the page that a program saves, as in Clover Notebook. */
+.plot {
+  padding: 6px 14px 14px;
+}
+.plot-header {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 35px;
+  margin: 2px 0 1px 3px;
+}
+.legend {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.legend button {
+  justify-content: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+}
+.legend span {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.legend .off {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+.legend i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.plot canvas {
+  display: block;
+  width: 100%;
+  height: clamp(172px, 24vh, 285px);
+  cursor: crosshair;
+}
+.probe {
+  position: absolute;
+  top: 52px;
+  max-width: 75%;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--pop);
+  box-shadow: var(--shadow);
+  font:
+    12px/1.65 "JetBrains Mono",
+    ui-monospace,
+    Consolas,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.probe div {
+  white-space: pre-wrap;
+}
+dialog {
+  width: min(1100px, 94vw);
+  max-width: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--cell);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+}
+dialog::backdrop {
+  background: #0008;
+}
+dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px 0 18px;
+}
+dialog h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+dialog .plot {
+  position: relative;
+}
+dialog .plot canvas {
+  height: 55vh;
+}
+@media print {
+  .probe {
+    display: none;
+  }
+}

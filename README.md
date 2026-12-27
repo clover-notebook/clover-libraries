@@ -27,7 +27,7 @@ int main(void) {
 }
 ```
 
-In Clover Notebook, the chart appears beside the terminal. Elsewhere, the program saves it as `clover-output.html`, a page for any browser. The page of each library explains every function and how to import it in your editor.
+In Clover Notebook, the chart appears beside the terminal. Elsewhere, the program saves it as `clover-output.html`, a page for any browser where everything looks the same as in Clover Notebook. The page of each library explains every function and how to import it in your editor.
 
 With CMake, you can also add this repository to your project:
 
@@ -46,12 +46,12 @@ For windows, animations and games, use the original [raylib](https://www.raylib.
 
 ## Change a library
 
-Each folder has everything of one library: its code, its page, an example and its test. `plot.h`, `picture.h` and `sound.h` contain a copy of [shared/clover_output.h](shared/clover_output.h), which saves their page.
+Each folder has everything of one library: its code, its page, an example and its test. `plot.h`, `picture.h` and `sound.h` contain a copy of [shared/clover_output.h](shared/clover_output.h), which saves their page. The styles and scripts of that page are in `shared/page.css`, `shared/page.js`, `plot/page.css` and `plot/page.js`. [plot/chart.js](plot/chart.js) draws the charts, in Clover Notebook too, so they look the same everywhere.
 
-1. Make your change. Change the shared part only in `shared/`.
-2. Run `node update.mjs`. It updates the copies and the checksums in `libraries.json`.
+1. Make your change. Change the shared part only in `shared/`, and scripts and styles only in their own files.
+2. Run `node update.mjs`. It updates the copies in the headers and the checksums in `libraries.json`.
 3. Run the tests: `cmake -S . -B build`, `cmake --build build --config Debug`, `ctest --test-dir build -C Debug`.
-4. If the saved page changes on purpose, write the expected one again with `python tests/run.py PROGRAM plot/test-page.html --write`, and look at it in a browser.
+4. If the saved page changes on purpose, write the expected one again with `python tests/run.py PROGRAM plot/test-page.html --write`, and look at it in a browser. `node tests/browser.mjs` checks in Chrome that everything on the pages appears.
 
 Complete programs in the documentation are built and run by `tests/examples.py`, and must print what the page says.
 

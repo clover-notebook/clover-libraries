@@ -333,31 +333,80 @@ CLOVER_FUNCTION clover_bytes clover_encode_png(const unsigned char *pixels, int 
     return out;
 }
 
+/* Writes a list of lines that ends with NULL. */
+CLOVER_FUNCTION void clover_write_lines(FILE *file, const char *const *lines) {
+    for (; *lines; lines++) {
+        fputs(*lines, file);
+        fputc('\n', file);
+    }
+}
+/* ---- shared/page.css and page.js: change them there, not here ---- */
+CLOVER_FUNCTION void clover_write_page_style(FILE *file) {
+    static const char *const lines[] = {
+        ":root { color-scheme: light dark; --bg: #fcfdfe; --cell: #ffffff; --pop: #ffffff;",
+        "--edge: #dfe5ec; --line: #d0d8e2; --fg: #0e111a; --soft: #343f50; --muted: #566275;",
+        "--pick: #0e254a14; --hover: #0e254a0b; --accent: #00835d;",
+        "--shadow: 0 10px 38px #0e111a21, 0 2px 6px #0001; } @media (prefers-color-scheme: dark) {",
+        ":root { --bg: #222222; --cell: #282828; --pop: #323232; --edge: #373737; --line: #454545;",
+        "--fg: #ebebeb; --soft: #cfcfcf; --muted: #a8a8a8; --pick: #ffffff17; --hover: #ffffff0d;",
+        "--accent: #2fdcaa; --shadow: 0 12px 42px #0005, 0 2px 6px #0002; } } * {",
+        "box-sizing: border-box; } body { max-width: 900px; margin: 0 auto; padding: 20px 16px;",
+        "background: var(--bg); color: var(--fg); font: 13px/1.5 Inter, system-ui, sans-serif; }",
+        "h1 { margin: 0 0 12px 4px; color: var(--accent); font-size: 13px; font-weight: 600; }",
+        "figure { position: relative; min-width: 0; margin: 0 0 14px; padding: 10px 16px 16px;",
+        "border: 1px solid var(--edge); border-radius: 8px; background: var(--cell); } figcaption {",
+        "display: flex; align-items: center; gap: 10px; min-height: 28px; margin-bottom: 4px;",
+        "color: var(--soft); font-size: 12px; font-weight: 500; } figcaption span {",
+        "overflow-wrap: anywhere; } figcaption small { color: var(--muted); font-size: 12px;",
+        "font-weight: 400; white-space: nowrap; } figcaption .icon { margin-left: auto; } button {",
+        "display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px;",
+        "padding: 6px 9px; border: 0; border-radius: 5px; background: none; color: var(--soft);",
+        "font: 500 12px/1.3 Inter, system-ui, sans-serif; cursor: pointer; } button:hover,",
+        "button:focus-visible { background: var(--hover); color: var(--fg); }",
+        "button:focus-visible { outline: 2px solid var(--accent); } .icon { width: 28px;",
+        "height: 28px; padding: 0; color: var(--muted); } .icon svg { width: 15px; height: 15px;",
+        "fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;",
+        "stroke-linejoin: round; } img { display: block; max-width: 100%; height: auto;",
+        "border-radius: 6px; } img.small { width: 192px; image-rendering: pixelated; } audio {",
+        "display: block; width: 100%; max-width: 460px; height: 40px; } @media print {",
+        "button.icon { display: none; } figure { break-inside: avoid; } }",
+        NULL};
+    clover_write_lines(file, lines);
+}
+CLOVER_FUNCTION void clover_write_page_script(FILE *file) {
+    static const char *const lines[] = {
+        "const cloverPage = { icons: { save: \"M12 3v12M7 10l5 5 5-5M4 15v5h16v-5\",",
+        "expand: \"M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6\",",
+        "reset: \"M4 4v5h5M4 9a8.5 8.5 0 1 1-.4 5\", close: \"M6 6l12 12M18 6L6 18\", },",
+        "button(icon, label, press) { const button = document.createElement(\"button\");",
+        "button.className = \"icon\"; button.title = label;",
+        "button.setAttribute(\"aria-label\", label); button.innerHTML =",
+        "'<svg viewBox=\"0 0 24 24\"><path d=\"' + this.icons[icon] + '\"/></svg>';",
+        "button.onclick = press; return button; }, save(blob, name) {",
+        "const link = document.createElement(\"a\"); link.download = name;",
+        "link.href = URL.createObjectURL(blob); link.click();",
+        "setTimeout(() => URL.revokeObjectURL(link.href), 60000); },",
+        "media(script, name, extension) { const figure = script.parentElement;",
+        "const caption = figure.querySelector(\"figcaption\");",
+        "const title = caption.querySelector(\"span\").textContent;",
+        "const file = title.replace(/[^\\p{L}\\p{N} _-]+/gu, \" \").trim() || name;",
+        "const save = async () => { const source = figure.querySelector(\"img, audio\").src;",
+        "this.save(await (await fetch(source)).blob(), file + extension); };",
+        "caption.append(this.button(\"save\", \"Download \" + title, save)); script.remove(); }, };",
+        NULL};
+    clover_write_lines(file, lines);
+}
+/* ---- end of shared/page.css and page.js ---- */
+
 CLOVER_FUNCTION void clover_write_page(FILE *file, const clover_output *output) {
     const clover_item *item;
     fputs("<!DOCTYPE html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n"
           "<meta name=\"viewport\" content=\"width=device-width\">\n"
-          "<title>Output - Clover Notebook</title>\n<style>\n"
-          ":root{color-scheme:light dark;--page:#f4f7f5;--card:#fff;--text:#17211d;"
-          "--soft:#5c6b65;--edge:#dfe7e3;--accent:#00835d}\n"
-          "@media(prefers-color-scheme:dark){:root{--page:#111514;--card:#1a201e;"
-          "--text:#e8efec;--soft:#97a59f;--edge:#2c3532;--accent:#0ae2a2}}\n", file);
-    fputs("body{margin:0 auto;padding:24px 16px;max-width:880px;background:var(--page);"
-          "color:var(--text);font:14px system-ui,sans-serif}\n"
-          "h1{margin:0 0 16px;font-size:15px;color:var(--accent)}\n"
-          "figure{margin:0 0 16px;padding:16px;border:1px solid var(--edge);"
-          "border-radius:12px;background:var(--card);overflow-wrap:anywhere}\n"
-          "figcaption{margin-bottom:10px;font-weight:600}\n"
-          "figcaption span{margin-left:8px;font-weight:400;color:var(--soft)}\n"
-          "svg,audio{display:block;width:100%}\n"
-          "img{display:block;max-width:100%;height:auto}\n", file);
-    fputs(".legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:8px;color:var(--soft)}\n"
-          ".legend i{display:inline-block;width:10px;height:10px;margin-right:6px;"
-          "border-radius:3px}\n"
-          "svg text{fill:var(--soft);font:11px ui-monospace,Consolas,Menlo,monospace}\n"
-          "svg .title{fill:var(--text);font:600 13px system-ui,sans-serif}\n"
-          "svg .grid{stroke:var(--edge)}svg .zero{stroke:var(--soft);stroke-opacity:.5}\n"
-          "</style>\n<h1>Clover Notebook</h1>\n", file);
+          "<title>Output - Clover Notebook</title>\n<style>\n", file);
+    clover_write_page_style(file);
+    fputs("</style>\n<script>\n", file);
+    clover_write_page_script(file);
+    fputs("</script>\n<h1>Clover Notebook</h1>\n", file);
     for (item = output->first; item; item = item->next) item->write(file, item);
     fputs("</html>\n", file);
 }
@@ -422,19 +471,20 @@ extern "C" {
 
 typedef struct clover_sound {
     char *title;
-    double seconds;
     clover_bytes wav;
 } clover_sound;
 
 CLOVER_FUNCTION void clover_write_sound(FILE *file, const clover_item *item) {
     const clover_sound *sound = (const clover_sound *)item->data;
-    long tenths = (long)(sound->seconds * 10 + 0.5);
-    fputs("<figure><figcaption>", file);
-    clover_write_text(file, sound->title);
-    fprintf(file, "<span>%ld.%ld s</span></figcaption>"
-                  "<audio controls src=\"data:audio/wav;base64,", tenths / 10, tenths % 10);
+    const char *title = *sound->title ? sound->title : "Sound";
+    fputs("<figure><figcaption><span>", file);
+    clover_write_text(file, title);
+    fputs("</span></figcaption><audio controls aria-label=\"", file);
+    clover_write_text(file, title);
+    fputs("\" src=\"data:audio/wav;base64,", file);
     clover_write_base64(file, &sound->wav);
-    fputs("\"></audio></figure>\n", file);
+    fputs("\"></audio><script>cloverPage.media(document.currentScript,\"sound\",\".wav\")"
+          "</script></figure>\n", file);
 }
 CLOVER_FUNCTION void clover_put_little(clover_bytes *out, unsigned long value, int bytes) {
     for (; bytes > 0; bytes--) {
@@ -465,7 +515,6 @@ CLOVER_FUNCTION void play_sound(const char *title, const float *samples, int fra
     bytes = (unsigned long)count * 2;
     sound = (clover_sound *)clover_allocate(sizeof *sound);
     sound->title = clover_copy_text(title, 512);
-    sound->seconds = (double)frames / rate;
     /* 16-bit WAV, which every browser can play */
     clover_put_text(&sound->wav, "RIFF");
     clover_put_little(&sound->wav, bytes + 36, 4);
