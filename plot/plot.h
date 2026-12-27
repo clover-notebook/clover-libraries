@@ -50,8 +50,11 @@ CL_IMPORT(plot_heatmap) void plot_heatmap(const char *name, const double *values
    the program ends: clover-output.html, or the path in the environment variable
    CLOVER_OUTPUT.
 
+   With #define CLOVER_OPEN_PAGE before the include, the page then opens in the
+   browser. Only this uses a function that starts another program.
+
    Everything is in the header, so there is nothing to compile or to link. It is
-   written in C89 without any system function, and is valid C++ as well. */
+   written in C89 without any other system function, and is valid C++ as well. */
 #include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,6 +104,8 @@ typedef struct clover_output {
     size_t picture_bytes, sound_bytes;
     /* Belongs to plot.h */
     void *plot;
+    /* Set if any file of the program defines CLOVER_OPEN_PAGE */
+    void (*open)(const char *path);
 } clover_output;
 
 CLOVER_ONE_COPY clover_output *clover_shared_output = NULL;
@@ -350,34 +355,114 @@ CLOVER_FUNCTION clover_bytes clover_encode_png(const unsigned char *pixels, int 
     return out;
 }
 
+/* Writes a list of lines that ends with NULL. */
+CLOVER_FUNCTION void clover_write_lines(FILE *file, const char *const *lines) {
+    for (; *lines; lines++) {
+        fputs(*lines, file);
+        fputc('\n', file);
+    }
+}
+/* ---- shared/page.css and page.js: change them there, not here ---- */
+CLOVER_FUNCTION void clover_write_page_style(FILE *file) {
+    static const char *const lines[] = {
+        ":root { color-scheme: light dark; --bg: #fcfdfe; --cell: #ffffff; --pop: #ffffff;",
+        "--edge: #dfe5ec; --line: #d0d8e2; --fg: #0e111a; --soft: #343f50; --muted: #566275;",
+        "--pick: #0e254a14; --hover: #0e254a0b; --accent: #00835d;",
+        "--shadow: 0 10px 38px #0e111a21, 0 2px 6px #0001; } @media (prefers-color-scheme: dark) {",
+        ":root { --bg: #222222; --cell: #282828; --pop: #323232; --edge: #373737; --line: #454545;",
+        "--fg: #ebebeb; --soft: #cfcfcf; --muted: #a8a8a8; --pick: #ffffff17; --hover: #ffffff0d;",
+        "--accent: #2fdcaa; --shadow: 0 12px 42px #0005, 0 2px 6px #0002; } } * {",
+        "box-sizing: border-box; } body { max-width: 900px; margin: 0 auto; padding: 20px 16px;",
+        "background: var(--bg); color: var(--fg); font: 13px/1.5 Inter, system-ui, sans-serif; }",
+        "h1 { margin: 0 0 12px 4px; color: var(--accent); font-size: 13px; font-weight: 600; }",
+        "figure { position: relative; min-width: 0; margin: 0 0 14px; padding: 10px 16px 16px;",
+        "border: 1px solid var(--edge); border-radius: 8px; background: var(--cell); } figcaption {",
+        "display: flex; align-items: center; gap: 10px; min-height: 28px; margin-bottom: 4px;",
+        "color: var(--soft); font-size: 12px; font-weight: 500; } figcaption span {",
+        "overflow-wrap: anywhere; } figcaption small { color: var(--muted); font-size: 12px;",
+        "font-weight: 400; white-space: nowrap; } figcaption .icon { margin-left: auto; } button {",
+        "display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px;",
+        "padding: 6px 9px; border: 0; border-radius: 5px; background: none; color: var(--soft);",
+        "font: 500 12px/1.3 Inter, system-ui, sans-serif; cursor: pointer; } button:hover,",
+        "button:focus-visible { background: var(--hover); color: var(--fg); }",
+        "button:focus-visible { outline: 2px solid var(--accent); } .icon { width: 28px;",
+        "height: 28px; padding: 0; color: var(--muted); } .icon svg { width: 15px; height: 15px;",
+        "fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;",
+        "stroke-linejoin: round; } img { display: block; max-width: 100%; height: auto;",
+        "border-radius: 6px; } img.small { width: 192px; image-rendering: pixelated; } audio {",
+        "display: block; width: 100%; max-width: 460px; height: 40px; } @media print {",
+        "button.icon { display: none; } figure { break-inside: avoid; } }",
+        NULL};
+    clover_write_lines(file, lines);
+}
+CLOVER_FUNCTION void clover_write_page_script(FILE *file) {
+    static const char *const lines[] = {
+        "const cloverPage = { icons: { save: \"M12 3v12M7 10l5 5 5-5M4 15v5h16v-5\",",
+        "expand: \"M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6\",",
+        "reset: \"M4 4v5h5M4 9a8.5 8.5 0 1 1-.4 5\", close: \"M6 6l12 12M18 6L6 18\", },",
+        "button(icon, label, press) { const button = document.createElement(\"button\");",
+        "button.className = \"icon\"; button.title = label;",
+        "button.setAttribute(\"aria-label\", label); button.innerHTML =",
+        "'<svg viewBox=\"0 0 24 24\"><path d=\"' + this.icons[icon] + '\"/></svg>';",
+        "button.onclick = press; return button; }, save(blob, name) {",
+        "const link = document.createElement(\"a\"); link.download = name;",
+        "link.href = URL.createObjectURL(blob); link.click();",
+        "setTimeout(() => URL.revokeObjectURL(link.href), 60000); },",
+        "media(script, name, extension) { const figure = script.parentElement;",
+        "const caption = figure.querySelector(\"figcaption\");",
+        "const title = caption.querySelector(\"span\").textContent;",
+        "const file = title.replace(/[^\\p{L}\\p{N} _-]+/gu, \" \").trim() || name;",
+        "const save = async () => { const source = figure.querySelector(\"img, audio\").src;",
+        "this.save(await (await fetch(source)).blob(), file + extension); };",
+        "caption.append(this.button(\"save\", \"Download \" + title, save)); script.remove(); }, };",
+        NULL};
+    clover_write_lines(file, lines);
+}
+/* ---- end of shared/page.css and page.js ---- */
+
 CLOVER_FUNCTION void clover_write_page(FILE *file, const clover_output *output) {
     const clover_item *item;
     fputs("<!DOCTYPE html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n"
           "<meta name=\"viewport\" content=\"width=device-width\">\n"
-          "<title>Output - Clover Notebook</title>\n<style>\n"
-          ":root{color-scheme:light dark;--page:#f4f7f5;--card:#fff;--text:#17211d;"
-          "--soft:#5c6b65;--edge:#dfe7e3;--accent:#00835d}\n"
-          "@media(prefers-color-scheme:dark){:root{--page:#111514;--card:#1a201e;"
-          "--text:#e8efec;--soft:#97a59f;--edge:#2c3532;--accent:#0ae2a2}}\n", file);
-    fputs("body{margin:0 auto;padding:24px 16px;max-width:880px;background:var(--page);"
-          "color:var(--text);font:14px system-ui,sans-serif}\n"
-          "h1{margin:0 0 16px;font-size:15px;color:var(--accent)}\n"
-          "figure{margin:0 0 16px;padding:16px;border:1px solid var(--edge);"
-          "border-radius:12px;background:var(--card);overflow-wrap:anywhere}\n"
-          "figcaption{margin-bottom:10px;font-weight:600}\n"
-          "figcaption span{margin-left:8px;font-weight:400;color:var(--soft)}\n"
-          "svg,audio{display:block;width:100%}\n"
-          "img{display:block;max-width:100%;height:auto}\n", file);
-    fputs(".legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:8px;color:var(--soft)}\n"
-          ".legend i{display:inline-block;width:10px;height:10px;margin-right:6px;"
-          "border-radius:3px}\n"
-          "svg text{fill:var(--soft);font:11px ui-monospace,Consolas,Menlo,monospace}\n"
-          "svg .title{fill:var(--text);font:600 13px system-ui,sans-serif}\n"
-          "svg .grid{stroke:var(--edge)}svg .zero{stroke:var(--soft);stroke-opacity:.5}\n"
-          "</style>\n<h1>Clover Notebook</h1>\n", file);
+          "<title>Output - Clover Notebook</title>\n<style>\n", file);
+    clover_write_page_style(file);
+    fputs("</style>\n<script>\n", file);
+    clover_write_page_script(file);
+    fputs("</script>\n<h1>Clover Notebook</h1>\n", file);
     for (item = output->first; item; item = item->next) item->write(file, item);
     fputs("</html>\n", file);
 }
+#ifdef CLOVER_OPEN_PAGE
+CLOVER_FUNCTION void clover_open_page(const char *path) {
+    clover_bytes command = {NULL, 0, 0};
+#if defined(_WIN32)
+    /* A path can't have quotes there, and % would name a variable. */
+    if (strchr(path, '"') || strchr(path, '%')) return;
+    clover_put_text(&command, "start \"\" \"");
+    clover_put_text(&command, path);
+    clover_put_text(&command, "\"");
+#else
+#if defined(__APPLE__)
+    clover_put_text(&command, "open '");
+#else
+    /* Without a screen, xdg-open could start a browser in the terminal. */
+    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) return;
+    clover_put_text(&command, "xdg-open '");
+#endif
+    /* Not an option, and nothing in it means something to the shell */
+    if (*path == '-') clover_put_text(&command, "./");
+    for (; *path; path++) {
+        if (*path == '\'') clover_put_text(&command, "'\\''");
+        else clover_put(&command, (unsigned char)*path);
+    }
+    clover_put_text(&command, "' </dev/null >/dev/null 2>&1 &");
+#endif
+    clover_put(&command, 0);
+    if (system((const char *)command.data))
+        fputs("Clover Notebook: the browser did not open by itself.\n", stderr);
+    free(command.data);
+}
+#endif
 CLOVER_FUNCTION void clover_save_output(void) {
     const clover_output *output = clover_shared_output;
     const char *path = getenv("CLOVER_OUTPUT");
@@ -393,12 +478,14 @@ CLOVER_FUNCTION void clover_save_output(void) {
         saved = !ferror(file);
         if (fclose(file)) saved = 0;
     }
-    if (saved)
+    if (saved) {
         fprintf(stderr, "Clover Notebook: the charts, pictures and sounds are in %s. "
                         "Open it in a browser.\n", path);
-    else
+        if (output->open) output->open(path);
+    } else {
         fprintf(stderr, "Clover Notebook: could not save %s. Set the environment variable "
                         "CLOVER_OUTPUT to a path that can be written.\n", path);
+    }
 }
 
 CLOVER_FUNCTION clover_output *clover_get_output(void) {
@@ -407,6 +494,9 @@ CLOVER_FUNCTION clover_output *clover_get_output(void) {
         if (atexit(clover_save_output))
             clover_fail("The output can't be saved when the program ends.");
     }
+#ifdef CLOVER_OPEN_PAGE
+    clover_shared_output->open = clover_open_page;
+#endif
     return clover_shared_output;
 }
 CLOVER_FUNCTION clover_item *clover_new_item(
@@ -473,6 +563,8 @@ typedef struct clover_plot_state {
     clover_chart *loose;
     int bins, charts;
     long points, cells;
+    /* Whether the page has the script that draws charts */
+    int drawn;
 } clover_plot_state;
 
 /* True for every number but infinity and NaN. It reads the bits, because
@@ -486,26 +578,6 @@ CLOVER_FUNCTION int clover_is_finite(double value) {
     low = bytes[0] ? 1 : high - 1;
     memcpy(bytes, &value, sizeof bytes);
     return !((bytes[high] & 0x7F) == 0x7F && (bytes[low] & 0xF0) == 0xF0);
-}
-CLOVER_FUNCTION double clover_floor(double value) {
-    /* From here on, every double is a whole number. */
-    const double whole = 4503599627370496.0;
-    volatile double rounded;
-    if (!(value > -whole && value < whole)) return value;
-    if (value >= 0) {
-        rounded = value + whole;
-        rounded -= whole;
-    } else {
-        rounded = value - whole;
-        rounded += whole;
-    }
-    return rounded > value ? rounded - 1 : rounded;
-}
-CLOVER_FUNCTION double clover_power_of_ten(int exponent) {
-    double power = 1;
-    int i;
-    for (i = exponent < 0 ? -exponent : exponent; i > 0; i--) power *= 10;
-    return exponent < 0 ? 1 / power : power;
 }
 
 /* Finds the digits of a number and the exponent of the first one. printf writes
@@ -527,7 +599,7 @@ CLOVER_FUNCTION int clover_digits(double value, int count, char *digits) {
     exponent = *from ? atoi(from + 1) : 0;
     return exponent;
 }
-/* Writes a number for people, without the zeros at its end. */
+/* Writes a number as JavaScript does, without the zeros at its end. */
 CLOVER_FUNCTION void clover_format(double value, int precision, char *out) {
     char digits[32];
     int exponent = clover_digits(value, precision, digits), length, i;
@@ -561,427 +633,372 @@ CLOVER_FUNCTION void clover_format(double value, int precision, char *out) {
     }
     *out = 0;
 }
-/* Writes a position in the chart. */
-CLOVER_FUNCTION void clover_write_position(FILE *file, double value) {
-    long hundredths;
-    if (!clover_is_finite(value)) value = 0;
-    if (value > 1e6) value = 1e6;
-    if (value < -1e6) value = -1e6;
-    hundredths = (long)(value * 100 + (value < 0 ? -0.5 : 0.5));
-    if (hundredths < 0) {
-        fputc('-', file);
-        hundredths = -hundredths;
-    }
-    fprintf(file, "%ld.%02ld", hundredths / 100, hundredths % 100);
-}
-/* Writes text where each # stands for the next of up to 4 positions. */
-CLOVER_FUNCTION void clover_write_shape(FILE *file, const char *text, double a, double b,
-                                        double c, double d) {
-    double values[4];
-    int next = 0;
-    values[0] = a;
-    values[1] = b;
-    values[2] = c;
-    values[3] = d;
-    for (; *text; text++) {
-        if (*text == '#') clover_write_position(file, values[next++ & 3]);
-        else fputc(*text, file);
-    }
-}
-
-typedef struct clover_range { double from, to; } clover_range;
-CLOVER_FUNCTION void clover_include(clover_range *range, int *empty, double value) {
-    if (*empty || value < range->from) range->from = value;
-    if (*empty || value > range->to) range->to = value;
-    *empty = 0;
-}
-CLOVER_FUNCTION clover_range clover_finish_range(clover_range range, int empty) {
-    if (empty) {
-        range.from = 0;
-        range.to = 1;
-    } else if (range.from == range.to) {
-        range.from -= 1;
-        range.to += 1;
-    }
-    return range;
-}
-/* Finds round numbers in a range and returns how many, 60 at most. */
-CLOVER_FUNCTION int clover_ticks(clover_range range, double count, double *values) {
-    static const double steps[5] = {1, 2, 2.5, 5, 10};
-    char digits[32];
-    /* Halves, because the whole range can be more than a double holds */
-    double raw = (range.to / 2 - range.from / 2) / count * 2, unit, step, first;
-    int found = 0, i = 0;
-    if (!clover_is_finite(raw) || raw <= 0) return 0;
-    unit = clover_power_of_ten(clover_digits(raw, 17, digits));
-    while (i < 4 && steps[i] * unit < raw) i++;
-    step = steps[i] * unit;
-    first = -clover_floor(-(range.from / step - 0.002));
-    for (; found < 60; found++) {
-        double value = (first + found) * step;
-        if (value - range.to > step * 0.002) break;
-        values[found] = value;
-    }
-    return found;
-}
-
-typedef struct clover_frame {
-    double left, right, top, bottom, width, height;
-    clover_range x, y;
-    /* The first row of a heatmap is at the top, like a table. */
-    int down;
-} clover_frame;
-CLOVER_FUNCTION double clover_x(const clover_frame *at, double value) {
-    return at->left + (value / 2 - at->x.from / 2) / (at->x.to / 2 - at->x.from / 2) * (at->right - at->left);
-}
-CLOVER_FUNCTION double clover_y(const clover_frame *at, double value) {
-    double share = (value / 2 - at->y.from / 2) / (at->y.to / 2 - at->y.from / 2);
-    return at->top + (at->down ? share : 1 - share) * (at->bottom - at->top);
-}
-
-/* Text that is wider than its room is squeezed. */
-CLOVER_FUNCTION void clover_write_label(FILE *file, const char *text, double x, double y,
-                                        const char *anchor, const char *more, double room) {
-    double width = 0;
-    const char *c;
-    for (c = text; *c; c++)
-        if (((unsigned char)*c & 0xC0) != 0x80) width += 6.7;
-    clover_write_shape(file, "<text x=\"#\" y=\"#\"", x, y, 0, 0);
-    fprintf(file, " text-anchor=\"%s\" dominant-baseline=\"central\"%s", anchor, more);
-    if (width > room)
-        clover_write_shape(file, " textLength=\"#\" lengthAdjust=\"spacingAndGlyphs\"", room, 0,
-                           0, 0);
-    fputc('>', file);
-    clover_write_text(file, text);
-    fputs("</text>\n", file);
-}
-CLOVER_FUNCTION const char *clover_series_color(int index) {
-    static const char *const colors[8] = {"#5bdeb0", "#ab94ff", "#f9af68", "#66bdfa",
-                                          "#f57fa2", "#e6d764", "#6cdfeb", "#fd886d"};
-    return colors[index & 7];
-}
-
-CLOVER_FUNCTION void clover_write_axes(FILE *file, const clover_chart *chart,
-                                       const clover_frame *at) {
-    double ticks[60];
-    char text[64];
-    int count, i, heat = chart->kind == CLOVER_HEATMAP;
-    if (chart->kind == CLOVER_BARS) {
-        double room = (at->right - at->left) / chart->label_count;
-        /* Leave labels out rather than squeezing them until nobody can read them. */
-        int step = -(int)clover_floor(-26 / room);
-        double width = room * step - 6;
-        for (i = 0; i < chart->label_count; i += step)
-            clover_write_label(file, chart->labels[i], clover_x(at, i + 0.5), at->bottom + 19,
-                               "middle", "", width < 12 ? 12 : width);
-    } else {
-        count = clover_ticks(at->x, 9, ticks);
-        for (i = 0; i < count; i++) {
-            double x = clover_x(at, heat ? ticks[i] + 0.5 : ticks[i]);
-            if (heat && (clover_floor(ticks[i]) != ticks[i] || ticks[i] >= at->x.to)) continue;
-            if (!heat)
-                clover_write_shape(file, "<path class=\"grid\" d=\"M# #V#\"/>\n", x, at->top,
-                                   at->bottom, 0);
-            clover_format(ticks[i], 4, text);
-            clover_write_label(file, text, x, at->bottom + 19, "middle", "", 52);
-        }
-    }
-    count = clover_ticks(at->y, 6, ticks);
-    for (i = 0; i < count; i++) {
-        double y = clover_y(at, heat ? ticks[i] + 0.5 : ticks[i]);
-        if ((heat || chart->kind == CLOVER_HISTOGRAM) && clover_floor(ticks[i]) != ticks[i])
-            continue;
-        if (heat && ticks[i] >= at->y.to) continue;
-        if (!heat)
-            clover_write_shape(file, ticks[i] == 0 ? "<path class=\"zero\" d=\"M# #H#\"/>\n"
-                                                   : "<path class=\"grid\" d=\"M# #H#\"/>\n",
-                               at->left, y, at->right, 0);
-        clover_format(ticks[i], 4, text);
-        clover_write_label(file, text, at->left - 11, y, "end", "", 40);
-    }
-}
-
-CLOVER_FUNCTION void clover_write_lines(FILE *file, const clover_chart *chart,
-                                        const clover_frame *at) {
-    int s;
-    for (s = 0; s < chart->series_count; s++) {
-        const clover_series *series = &chart->series[s];
-        const char *color = clover_series_color(s);
-        size_t i;
-        if (series->count == 1) {
-            clover_write_shape(file, "<circle cx=\"#\" cy=\"#\" r=\"4\"",
-                               clover_x(at, series->values[0]), clover_y(at, series->values[1]),
-                               0, 0);
-            fprintf(file, " fill=\"%s\"/>\n", color);
-            continue;
-        }
-        fprintf(file, "<path fill=\"none\" stroke=\"%s\" stroke-width=\"2.35\" "
-                      "stroke-linejoin=\"round\" stroke-linecap=\"round\" d=\"", color);
-        for (i = 0; i < series->count; i++)
-            clover_write_shape(file, i ? "L# #" : "M# #", clover_x(at, series->values[2 * i]),
-                               clover_y(at, series->values[2 * i + 1]), 0, 0);
-        fputs("\"/>\n", file);
-    }
-}
-
-/* One bar of a group between two positions, with round corners at its end */
-CLOVER_FUNCTION void clover_write_bar(FILE *file, const clover_chart *chart,
-                                      const clover_frame *at, double from, double to, int s,
-                                      double value, const char *label) {
-    double room = (to - from) / chart->series_count;
-    double gap = room > 6 ? 2 : room > 3 ? 1 : 0;
-    double left = from + s * room + gap / 2, width = room - gap;
-    double zero = clover_y(at, 0), end = clover_y(at, value);
-    double height = end < zero ? zero - end : end - zero;
-    double radius = width / 2 < 4 ? width / 2 : 4;
-    char text[64];
-    if (value == 0) return;
-    if (width < 0.5) width = 0.5;
-    if (radius > height) radius = height;
-    clover_write_shape(file, "<path d=\"M# #V#", left, zero, end < zero ? end + radius : end - radius, 0);
-    clover_write_shape(file, "Q# # # #", left, end, left + radius, end);
-    clover_write_shape(file, "H#", left + width - radius, 0, 0, 0);
-    clover_write_shape(file, "Q# # # #", left + width, end, left + width,
-                       end < zero ? end + radius : end - radius);
-    clover_write_shape(file, "V#Z\"", zero, 0, 0, 0);
-    fprintf(file, " fill=\"%s\"><title>", clover_series_color(s));
-    clover_write_text(file, label);
-    fputs(", ", file);
-    clover_write_text(file, chart->series[s].name);
-    clover_format(value, 4, text);
-    fprintf(file, ": %s</title></path>\n", text);
-}
-CLOVER_FUNCTION void clover_write_bars(FILE *file, const clover_chart *chart,
-                                       const clover_frame *at) {
-    int i, s;
-    for (i = 0; i < chart->label_count; i++) {
-        double from = clover_x(at, i), to = clover_x(at, i + 1), margin = (to - from) * 0.14;
-        for (s = 0; s < chart->series_count; s++)
-            if (chart->series[s].set[i])
-                clover_write_bar(file, chart, at, from + margin, to - margin, s,
-                                 chart->series[s].values[i], chart->labels[i]);
-    }
-}
-
-/* The bins of a histogram. All series share them, so their counts can be
-   compared. */
-typedef struct clover_histogram {
-    double from, width;
-    int count;
-    long counts[200][16];
-} clover_histogram;
-CLOVER_FUNCTION clover_histogram *clover_count_values(const clover_chart *chart) {
-    clover_histogram *bins = (clover_histogram *)clover_allocate(sizeof *bins);
-    clover_range range = {0, 0};
-    double ticks[60], share, last;
-    size_t longest = 0, i;
-    int empty = 1, found = 0, s;
-    for (s = 0; s < chart->series_count; s++) {
-        const clover_series *series = &chart->series[s];
-        if (series->count > longest) longest = series->count;
-        for (i = 0; i < series->count; i++) clover_include(&range, &empty, series->values[i]);
-    }
-    range = clover_finish_range(range, empty);
-    bins->count = chart->bins;
-    if (!bins->count) {
-        /* Round limits near the square root of the sample size, found by
-           Newton's method. 20,000 values need fewer than 20 steps. */
-        double root = (double)longest;
-        for (s = 0; s < 20 && root > 0; s++) root = (root + (double)longest / root) / 2;
-        found = clover_ticks(range, root < 5 ? 5 : root > 40 ? 40 : root, ticks);
-        if (found < 2) bins->count = 10;
-    }
-    if (bins->count) {
-        bins->from = range.from;
-        bins->width = range.to / bins->count - range.from / bins->count;
-    } else {
-        bins->width = ticks[1] - ticks[0];
-        bins->from = ticks[0];
-        last = ticks[found - 1];
-        bins->count = found - 1;
-        if (bins->from > range.from) {
-            bins->from -= bins->width;
-            bins->count++;
-        }
-        if (last < range.to) bins->count++;
-    }
-    for (s = 0; s < chart->series_count; s++)
-        for (i = 0; i < chart->series[s].count; i++) {
-            int bin = 0;
-            share = (chart->series[s].values[i] - bins->from) / bins->width;
-            if (share >= bins->count) bin = bins->count - 1;
-            else if (share > 0) bin = (int)share;
-            bins->counts[bin][s]++;
-        }
-    return bins;
-}
-CLOVER_FUNCTION void clover_write_histogram(FILE *file, const clover_chart *chart,
-                                            const clover_frame *at,
-                                            const clover_histogram *bins) {
-    int i, s;
-    for (i = 0; i < bins->count; i++) {
-        double from = bins->from + i * bins->width, to = from + bins->width;
-        char label[160];
-        clover_format(from, 4, label);
-        strcat(label, " to ");
-        clover_format(to, 4, label + strlen(label));
-        for (s = 0; s < chart->series_count; s++)
-            clover_write_bar(file, chart, at, clover_x(at, from), clover_x(at, to), s,
-                             (double)bins->counts[i][s], label);
-    }
-}
-
-/* Draws the cells as a small picture, one pixel each. Its opacity shows the
-   value, so it suits light and dark pages. Values below zero have a second
-   color. NaN and infinity stay empty. */
-CLOVER_FUNCTION void clover_write_heatmap(FILE *file, const clover_chart *chart,
-                                          const clover_frame *at) {
-    static const unsigned char colors[2][3] = {{10, 184, 131}, {253, 136, 109}};
-    const clover_series *cells = &chart->series[0];
-    unsigned char *pixels = (unsigned char *)clover_allocate(cells->count * 4);
-    clover_range range = {0, 0};
-    clover_bytes png;
-    int empty = 1, two, i;
-    char text[64];
-    size_t cell;
-    for (cell = 0; cell < cells->count; cell++)
-        if (clover_is_finite(cells->values[cell]))
-            clover_include(&range, &empty, cells->values[cell]);
-    range = clover_finish_range(range, empty);
-    two = range.from < 0 && range.to > 0;
-    if (two) {
-        if (-range.from > range.to) range.to = -range.from;
-        range.from = -range.to;
-    }
-    for (cell = 0; cell < cells->count; cell++) {
-        double value = cells->values[cell], strength;
-        const unsigned char *color = colors[two && value < 0];
-        if (!clover_is_finite(value)) continue;
-        if (two) strength = (value < 0 ? -value : value) / range.to;
-        else strength = (value / 2 - range.from / 2) / (range.to / 2 - range.from / 2);
-        memcpy(pixels + 4 * cell, color, 3);
-        if (strength >= 0 && strength <= 1)
-            pixels[4 * cell + 3] = (unsigned char)(20 + strength * 235);
-    }
-    png = clover_encode_png(pixels, chart->columns, chart->rows, 4);
-    clover_write_shape(file, "<image x=\"#\" y=\"#\" width=\"#\" height=\"#\"", at->left, at->top,
-                       at->right - at->left, at->bottom - at->top);
-    fputs(" preserveAspectRatio=\"none\" style=\"image-rendering:pixelated\" "
-          "href=\"data:image/png;base64,", file);
-    clover_write_base64(file, &png);
-    fputs("\"/>\n", file);
-    free(png.data);
-    free(pixels);
-    /* The scale beside it, in steps from the lowest color to the highest */
-    for (i = 0; i < 32; i++) {
-        double share = (i + 0.5) / 32, step = (at->bottom - at->top) / 32;
-        const unsigned char *color = colors[two && share < 0.5];
-        if (two) share = share < 0.5 ? 1 - 2 * share : 2 * share - 1;
-        clover_write_shape(file, "<path d=\"M# #h8v#h-8z\"", at->right + 12,
-                           at->bottom - (i + 1) * step, step, 0);
-        fprintf(file, " fill=\"#%02x%02x%02x\" fill-opacity=\"", color[0], color[1], color[2]);
-        clover_write_position(file, (20 + share * 235) / 255);
-        fputs("\"/>\n", file);
-    }
-    clover_format(range.to, 3, text);
-    clover_write_label(file, text, at->right + 25, at->top + 5, "start", "", 38);
-    clover_format(range.from, 3, text);
-    clover_write_label(file, text, at->right + 25, at->bottom - 5, "start", "", 38);
-}
-
-CLOVER_FUNCTION void clover_write_chart(FILE *file, const clover_item *item) {
-    static const char *const kinds[5] = {"Chart", "Line plot", "Bar chart", "Histogram",
-                                         "Heatmap"};
-    const clover_chart *chart = (const clover_chart *)item->data;
-    clover_histogram *bins = NULL;
-    clover_frame at;
-    clover_range x = {0, 0}, y = {0, 0};
-    int empty_x = 1, empty_y = 1, heat = chart->kind == CLOVER_HEATMAP, s, i;
-    double middle, room;
-    size_t p;
-    at.width = 800;
-    at.height = heat || chart->kind == CLOVER_BARS ? 300 : 280;
-    at.left = 54 + (*chart->y ? 20 : 0);
-    at.right = at.width - (heat ? 66 : 22);
-    at.top = 14 + (*chart->title ? 22 : 0);
-    at.bottom = at.height - 29 - (*chart->x ? 18 : 0);
-    at.down = heat;
-    if (chart->kind == CLOVER_LINES) {
-        for (s = 0; s < chart->series_count; s++)
-            for (p = 0; p < chart->series[s].count; p++) {
-                clover_include(&x, &empty_x, chart->series[s].values[2 * p]);
-                clover_include(&y, &empty_y, chart->series[s].values[2 * p + 1]);
-            }
-        x = clover_finish_range(x, empty_x);
-        y = clover_finish_range(y, empty_y);
-    } else if (heat) {
-        x.to = chart->columns;
-        y.to = chart->rows;
-    } else if (chart->kind == CLOVER_BARS) {
-        x.to = chart->label_count;
-        /* Bars compare lengths, so they always start at zero. */
-        for (s = 0; s < chart->series_count; s++)
-            for (i = 0; i < chart->label_count; i++) {
-                double value = chart->series[s].values[i];
-                if (value < y.from) y.from = value;
-                if (value > y.to) y.to = value;
-            }
-        if (y.from == y.to) y.to = 1;
-        /* Keeps the longest bar away from the edge of the chart */
-        y.from *= 1.06;
-        y.to *= 1.06;
-    } else {
-        bins = clover_count_values(chart);
-        x.from = bins->from;
-        x.to = bins->from + bins->count * bins->width;
-        y.to = 1;
-        for (i = 0; i < bins->count; i++)
-            for (s = 0; s < chart->series_count; s++)
-                if ((double)bins->counts[i][s] > y.to) y.to = (double)bins->counts[i][s];
-        y.to *= 1.06;
-    }
-    at.x = x;
-    at.y = y;
-
-    fputs("<figure>\n<div class=\"legend\">", file);
-    for (s = 0; s < chart->series_count; s++) {
-        fputs("<span>", file);
-        if (!heat) fprintf(file, "<i style=\"background:%s\"></i>", clover_series_color(s));
-        clover_write_text(file, chart->series[s].name);
-        fputs("</span>", file);
-    }
-    clover_write_shape(file, "</div>\n<svg viewBox=\"0 0 # #\" role=\"img\" aria-label=\"",
-                       at.width, at.height, 0, 0);
-    if (*chart->title) {
-        clover_write_text(file, chart->title);
-        fputs(". ", file);
-    }
-    fprintf(file, "%s\">\n", kinds[chart->kind]);
-    middle = (at.left + at.right) / 2;
-    room = at.right - at.left;
-    if (*chart->title)
-        clover_write_label(file, chart->title, middle, 14, "middle", " class=\"title\"", room);
-    if (*chart->x) clover_write_label(file, chart->x, middle, at.height - 9, "middle", "", room);
-    if (*chart->y) {
-        clover_write_shape(file, "<g transform=\"translate(# #) rotate(-90)\">", 10,
-                           (at.top + at.bottom) / 2, 0, 0);
-        clover_write_label(file, chart->y, 0, 0, "middle", "", at.bottom - at.top);
-        fputs("</g>\n", file);
-    }
-    clover_write_axes(file, chart, &at);
-    if (chart->kind == CLOVER_LINES) clover_write_lines(file, chart, &at);
-    if (chart->kind == CLOVER_BARS) clover_write_bars(file, chart, &at);
-    if (bins) clover_write_histogram(file, chart, &at, bins);
-    if (heat) clover_write_heatmap(file, chart, &at);
-    fputs("</svg>\n</figure>\n", file);
-    free(bins);
-}
-
 CLOVER_FUNCTION clover_plot_state *clover_get_plot(void) {
     clover_output *output = clover_get_output();
     if (!output->plot) output->plot = clover_allocate(sizeof(clover_plot_state));
     return (clover_plot_state *)output->plot;
 }
+
+/* ---- plot/page.css, chart.js and page.js: change them there, not here ---- */
+CLOVER_FUNCTION void clover_write_plot_style(FILE *file) {
+    static const char *const lines[] = {
+        ".plot { padding: 6px 14px 14px; } .plot-header { display: flex; align-items: center;",
+        "gap: 3px; min-height: 35px; margin: 2px 0 1px 3px; } .legend { display: flex; flex: 1;",
+        "flex-wrap: wrap; gap: 4px; min-width: 0; } .legend button { justify-content: flex-start;",
+        "max-width: 100%; overflow: hidden; } .legend span { color: var(--soft); font-size: 12px;",
+        "font-weight: 500; overflow-wrap: anywhere; } .legend .off { text-decoration: line-through;",
+        "opacity: 0.5; } .legend i { flex: none; width: 9px; height: 9px; border-radius: 50%; }",
+        ".plot canvas { display: block; width: 100%; height: clamp(172px, 24vh, 285px);",
+        "cursor: crosshair; } .probe { position: absolute; top: 52px; max-width: 75%;",
+        "padding: 9px 13px; border: 1px solid var(--line); border-radius: 6px;",
+        "background: var(--pop); box-shadow: var(--shadow); font: 12px/1.65 \"JetBrains Mono\",",
+        "ui-monospace, Consolas, Menlo, monospace; overflow-wrap: anywhere; pointer-events: none; }",
+        ".probe div { white-space: pre-wrap; } dialog { width: min(1100px, 94vw); max-width: none;",
+        "padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--cell);",
+        "color: var(--fg); box-shadow: var(--shadow); } dialog::backdrop { background: #0008; }",
+        "dialog header { display: flex; align-items: center; justify-content: space-between;",
+        "padding: 10px 14px 0 18px; } dialog h2 { margin: 0; font-size: 14px; font-weight: 600;",
+        "overflow-wrap: anywhere; } dialog .plot { position: relative; } dialog .plot canvas {",
+        "height: 55vh; } @media print { .probe { display: none; } }",
+        NULL};
+    clover_write_lines(file, lines);
+}
+CLOVER_FUNCTION void clover_write_plot_script(FILE *file) {
+    static const char *const lines[] = {
+        "const cloverChart = (() => { const seriesColors = [ \"#5bdeb0\", \"#ab94ff\", \"#f9af68\",",
+        "\"#66bdfa\", \"#f57fa2\", \"#e6d764\", \"#6cdfeb\", \"#fd886d\", ];",
+        "const seriesColor = (index) => seriesColors[index % seriesColors.length];",
+        "function rangeOf(values) { let from = Infinity, to = -Infinity;",
+        "for (const value of values) { if (value < from) from = value; if (value > to) to = value;",
+        "} if (from > to) return [0, 1]; return from === to ? [from - 1, to + 1] : [from, to]; }",
+        "function ticks([from, to], count) { const raw = ((to / 2 - from / 2) / count) * 2,",
+        "unit = 10 ** Math.floor(Math.log10(raw));",
+        "const step = ([1, 2, 2.5, 5, 10].find((n) => n * unit >= raw) || 10) * unit;",
+        "const values = []; for (let i = 0; i < 60; i++) {",
+        "const n = (Math.ceil(from / step - 0.002) + i) * step;",
+        "if (!(n - to <= step * 0.002)) break; values.push(n); } return values; }",
+        "function pretty(n) { const short = Number(n.toPrecision(4));",
+        "return Math.abs(short) < 1e7 ? String(short) : short.toExponential(); }",
+        "function histogram(series, count) { const values = series.flatMap((s) => s.values);",
+        "if (!values.length) return []; const range = rangeOf(values); let edges; if (!count) {",
+        "const longest = Math.max(...series.map((s) => s.values.length));",
+        "edges = ticks(range, Math.min(40, Math.max(5, Math.sqrt(longest))));",
+        "if (edges.length < 2 || edges[0] === edges[1]) count = 10; } if (count) {",
+        "edges = Array.from( { length: count + 1 },",
+        "(_, i) => range[0] * (1 - i / count) + range[1] * (i / count), ); } else {",
+        "const step = edges[1] - edges[0]; const largest = Number.MAX_VALUE;",
+        "if (edges[0] > range[0]) edges.unshift(Math.max(-largest, edges[0] - step));",
+        "if (edges[edges.length - 1] < range[1])",
+        "edges.push(Math.min(largest, edges[edges.length - 1] + step)); }",
+        "const bins = edges.slice(0, -1).map((from, i) => ({ from, to: edges[i + 1],",
+        "counts: series.map(() => 0), })); const last = edges[edges.length - 1];",
+        "const half = last / 2 - edges[0] / 2; series.forEach((s, index) => {",
+        "for (const value of s.values) { const share = (value / 2 - edges[0] / 2) / half;",
+        "const bin = Math.floor(share * bins.length);",
+        "bins[Math.max(0, Math.min(bin, bins.length - 1))].counts[index]++; } }); return bins; }",
+        "const headroom = 1.06; function measure(chart, hidden) { if (chart.kind === \"heatmap\") {",
+        "const rows = chart.values.length / chart.columns;",
+        "return { chart, active: [], x: [0, chart.columns], y: [0, rows], bins: [] }; }",
+        "const active = chart.series.flatMap((s, i) => hidden.includes(s.name) ? [] : [i], );",
+        "if (chart.kind === \"lines\") {",
+        "const points = active.flatMap((i) => chart.series[i].points); return { chart,",
+        "active: active.filter((i) => chart.series[i].points.length),",
+        "x: rangeOf(points.map((p) => p[0])), y: rangeOf(points.map((p) => p[1])), bins: [], }; }",
+        "if (chart.kind === \"bars\") {",
+        "const values = active.flatMap((i) => chart.series[i].values);",
+        "const heights = values.filter((n) => n !== null); const y = rangeOf([0, ...heights]);",
+        "if (heights.every((n) => n === 0)) y[0] = 0; return { chart, active,",
+        "x: [0, chart.labels.length], y: [y[0] * headroom, y[1] * headroom], bins: [], }; }",
+        "const bins = histogram( active.map((i) => chart.series[i]), chart.bins, ); return { chart,",
+        "active, x: bins.length ? [bins[0].from, bins[bins.length - 1].to] : [0, 1],",
+        "y: [0, Math.max(1, ...bins.flatMap((bin) => bin.counts)) * headroom], bins, }; }",
+        "function frame({ chart, x, y }, { width, height }) { const left = 44 + (chart.y ? 20 : 0),",
+        "right = width - (chart.kind === \"heatmap\" ? 66 : 22), top = 14 + (chart.title ? 22 : 0),",
+        "bottom = height - 29 - (chart.x ? 18 : 0);",
+        "const down = chart.kind === \"heatmap\" ? y : [y[1], y[0]];",
+        "const share = (n, [from, to]) => (n / 2 - from / 2) / (to / 2 - from / 2);",
+        "const value = (part, [from, to]) => from * (1 - part) + to * part; return { left, right,",
+        "top, bottom, toX: (n) => left + share(n, x) * (right - left),",
+        "toY: (n) => top + share(n, down) * (bottom - top),",
+        "fromX: (n) => value((n - left) / (right - left), x),",
+        "fromY: (n) => value((n - top) / (bottom - top), down), }; }",
+        "function mix(from, to, amount) {",
+        "const part = (color, i) => parseInt(color.slice(i, i + 2), 16);",
+        "const parts = [1, 3, 5].map((i) => {",
+        "const n = part(from, i) + (part(to, i) - part(from, i)) * amount;",
+        "return Math.round(n).toString(16).padStart(2, \"0\"); }); return \"#\" + parts.join(\"\");",
+        "} function heatScale(values, colors) {",
+        "const [low, high] = rangeOf(values.filter((n) => n !== null));",
+        "const strong = colors.accent; if (low < 0 && high > 0) {",
+        "const limit = Math.max(-low, high); return { range: [-limit, limit], color: (n) =>",
+        "mix(colors.edge, n < 0 ? \"#fd886d\" : strong, Math.abs(n) / limit), }; } return {",
+        "range: [low, high], color: (n) =>",
+        "mix(colors.edge, strong, (n / 2 - low / 2) / (high / 2 - low / 2)), }; } const english = {",
+        "cell: (row, column) => \"row \" + row + \", column \" + column,",
+        "between: (from, to) => from + \" to \" + to, nothing: \"no value\", };",
+        "function readAt(view, size, pointer, words = english) {",
+        "const { chart, active, bins } = view; const at = frame(view, size);",
+        "const shown = (value) => (value === null ? words.nothing : pretty(value)); if (",
+        "pointer.x < at.left || pointer.x > at.right || pointer.y < 0 || pointer.y > size.height )",
+        "return; const x = at.fromX(pointer.x); if (chart.kind === \"heatmap\") {",
+        "const rows = chart.values.length / chart.columns;",
+        "const column = Math.min(chart.columns - 1, Math.floor(x)),",
+        "row = Math.max(0, Math.min(rows - 1, Math.floor(at.fromY(pointer.y))));",
+        "const slot = row * chart.columns + column; return { title: words.cell(row, column),",
+        "rows: [{ name: chart.name, value: shown(chart.values[slot]) }], marks: [], slot, }; }",
+        "if (!active.length) return; if (chart.kind === \"lines\") {",
+        "const marks = active.map((series) => {",
+        "const [nearestX, y] = chart.series[series].points.reduce((a, b) =>",
+        "Math.abs(a[0] - x) < Math.abs(b[0] - x) ? a : b, ); return { series, x: nearestX, y }; });",
+        "return { title: \"x = \" + pretty(marks[0].x), rows: marks.map(({ series, y }) => ({",
+        "name: chart.series[series].name, value: pretty(y), })), marks, }; }",
+        "if (chart.kind === \"bars\") {",
+        "const slot = Math.min(chart.labels.length - 1, Math.floor(x)); return {",
+        "title: chart.labels[slot], rows: active.map((series) => {",
+        "const { name, values } = chart.series[series];",
+        "return { name, value: shown(values[slot]) }; }), marks: [], slot, }; }",
+        "if (!bins.length) return; const width = bins[0].to - bins[0].from; const slot = Math.max(",
+        "0, Math.min(bins.length - 1, Math.floor((x - bins[0].from) / width)), ); return {",
+        "title: words.between(pretty(bins[slot].from), pretty(bins[slot].to)),",
+        "rows: active.map((series, i) => ({ name: chart.series[series].name,",
+        "value: String(bins[slot].counts[i]), })), marks: [], slot, }; }",
+        "function axes(c, view, size, at, colors) { const { chart } = view;",
+        "const { width, height } = size; c.textAlign = \"center\";",
+        "const xLabel = (text, x, room) => { c.fillStyle = colors.muted;",
+        "c.fillText(text, x, at.bottom + 19, room); }; if (chart.kind === \"bars\") {",
+        "const room = (at.right - at.left) / chart.labels.length;",
+        "const step = Math.ceil(26 / room); chart.labels.forEach((label, i) => {",
+        "if (i % step === 0) xLabel(label, at.toX(i + 0.5), Math.max(12, room * step - 6)); });",
+        "} else { const count = Math.max(2, Math.min(10, Math.floor(width / 82)));",
+        "const whole = chart.kind === \"heatmap\"; for (const n of ticks(view.x, count)) {",
+        "if (whole && (!Number.isInteger(n) || n >= view.x[1])) continue;",
+        "const x = Math.round(at.toX(whole ? n + 0.5 : n)) + 0.5; if (!whole) {",
+        "c.strokeStyle = colors.edge; c.beginPath(); c.moveTo(x, at.top); c.lineTo(x, at.bottom);",
+        "c.stroke(); } xLabel(pretty(n), x, 52); } } c.textAlign = \"right\";",
+        "for (const n of ticks(view.y, Math.max(4, Math.floor(height / 42)))) {",
+        "const heat = chart.kind === \"heatmap\";",
+        "if ((heat || chart.kind === \"histogram\") && !Number.isInteger(n)) continue;",
+        "if (heat && n >= view.y[1]) continue;",
+        "const y = Math.round(at.toY(heat ? n + 0.5 : n)) + 0.5; if (!heat) { c.strokeStyle =",
+        "n === 0 ? mix(colors.line, colors.muted, 0.3) : colors.edge; c.beginPath();",
+        "c.moveTo(at.left, y); c.lineTo(at.right, y); c.stroke(); } c.fillStyle = colors.muted;",
+        "c.fillText(pretty(n), at.left - 11, y, 32); } }",
+        "function titles(c, { chart }, { height }, at, colors) {",
+        "const middle = (at.left + at.right) / 2, room = at.right - at.left;",
+        "c.textAlign = \"center\"; if (chart.title) { c.save();",
+        "c.font = \"600 13px Inter, system-ui, sans-serif\"; c.fillStyle = colors.fg;",
+        "c.fillText(chart.title, middle, 14, room); c.restore(); } c.fillStyle = colors.soft;",
+        "if (chart.x) c.fillText(chart.x, middle, height - 9, room); if (chart.y) { c.save();",
+        "c.translate(10, (at.top + at.bottom) / 2); c.rotate(-Math.PI / 2);",
+        "c.fillText(chart.y, 0, 0, at.bottom - at.top); c.restore(); } }",
+        "function columns(c, at, active, from, to, heights) {",
+        "const width = (to - from) / active.length, gap = width > 6 ? 2 : width > 3 ? 1 : 0,",
+        "zero = at.toY(0); heights.forEach((height, i) => { if (!height) return;",
+        "const x = from + i * width + gap / 2, end = at.toY(height),",
+        "radius = Math.min(4, (width - gap) / 2, Math.abs(end - zero));",
+        "c.fillStyle = seriesColor(active[i]); c.beginPath(); c.roundRect( x, Math.min(end, zero),",
+        "Math.max(0.5, width - gap), Math.abs(end - zero),",
+        "height > 0 ? [radius, radius, 0, 0] : [0, 0, radius, radius], ); c.fill(); }); }",
+        "function heatmap(c, chart, at, slot, colors) {",
+        "const { range, color } = heatScale(chart.values, colors);",
+        "const width = (at.right - at.left) / chart.columns,",
+        "height = ((at.bottom - at.top) * chart.columns) / chart.values.length;",
+        "const gap = Math.min(width, height) > 12 ? 1 : 0; const place = (i) => [",
+        "at.left + (i % chart.columns) * width, at.top + Math.floor(i / chart.columns) * height, ];",
+        "chart.values.forEach((value, i) => { if (value === null) return; const [x, y] = place(i);",
+        "c.fillStyle = color(value); c.fillRect( x, y, width - gap + (gap ? 0 : 0.6),",
+        "height - gap + (gap ? 0 : 0.6), ); }); if (slot !== undefined) {",
+        "c.strokeStyle = colors.fg; c.lineWidth = 1.5;",
+        "c.strokeRect(...place(slot), width - gap, height - gap); }",
+        "const scale = c.createLinearGradient(0, at.bottom, 0, at.top);",
+        "for (let i = 0; i <= 8; i++) scale.addColorStop( i / 8,",
+        "color(range[0] * (1 - i / 8) + range[1] * (i / 8)), ); c.fillStyle = scale;",
+        "c.fillRect(at.right + 12, at.top, 8, at.bottom - at.top); c.fillStyle = colors.muted;",
+        "c.textAlign = \"left\"; const short = (n) => String(Number(n.toPrecision(3)));",
+        "c.fillText(short(range[1]), at.right + 25, at.top + 5, 38);",
+        "c.fillText(short(range[0]), at.right + 25, at.bottom - 5, 38); }",
+        "function paint(c, view, size, colors, pointer) { const { chart, active, bins } = view;",
+        "const at = frame(view, size); const reading = pointer && readAt(view, size, pointer);",
+        "c.font = '11px \"JetBrains Mono\", ui-monospace, Consolas, Menlo, monospace';",
+        "c.textBaseline = \"middle\"; titles(c, view, size, at, colors);",
+        "if (!active.length && chart.kind !== \"heatmap\") return; axes(c, view, size, at, colors);",
+        "const slot = reading ? reading.slot : undefined;",
+        "if (chart.kind === \"heatmap\") return heatmap(c, chart, at, slot, colors);",
+        "if (chart.kind === \"bars\" || chart.kind === \"histogram\") {",
+        "const slots = chart.kind === \"bars\" ? chart.labels.length : bins.length;",
+        "for (let i = 0; i < slots; i++) { const bin = bins[i];",
+        "const from = at.toX(bin ? bin.from : i), to = at.toX(bin ? bin.to : i + 1);",
+        "if (i === slot) { c.fillStyle = colors.pick;",
+        "c.fillRect(from, at.top, to - from, at.bottom - at.top); }",
+        "const margin = bin ? 0 : (to - from) * 0.14; columns( c, at, active, from + margin,",
+        "to - margin, bin ? bin.counts : active.map((s) => chart.series[s].values[i]), ); } return;",
+        "} if (reading) { c.strokeStyle = colors.muted; c.setLineDash([3, 3]); c.beginPath();",
+        "c.moveTo(pointer.x, at.top); c.lineTo(pointer.x, at.bottom); c.stroke();",
+        "c.setLineDash([]); } for (const index of active) { const { points } = chart.series[index];",
+        "const color = seriesColor(index); c.beginPath(); c.lineWidth = 2.35;",
+        "c.lineJoin = \"round\"; c.lineCap = \"round\";",
+        "for (const [x, y] of points) c.lineTo(at.toX(x), at.toY(y)); c.strokeStyle = color;",
+        "c.stroke(); const mark = reading ? reading.marks.find((m) => m.series === index)",
+        ": points.length === 1 && { x: points[0][0], y: points[0][1] }; if (mark) { c.beginPath();",
+        "c.arc(at.toX(mark.x), at.toY(mark.y), 4, 0, Math.PI * 2); c.fillStyle = color; c.fill();",
+        "c.strokeStyle = colors.cell; c.stroke(); } } }",
+        "function element(type, className, ...children) {",
+        "const node = document.createElement(type); if (className) node.className = className;",
+        "node.append(...children); return node; } function describe(chart) { const kinds = {",
+        "lines: \"Line plot\", bars: \"Bar chart\", histogram: \"Histogram\", heatmap: \"Heatmap\",",
+        "}; const names = chart.series ? chart.series.map((s) => s.name) : [chart.name];",
+        "const title = chart.title ? chart.title + \". \" : \"\";",
+        "return title + kinds[chart.kind] + \" of \" + names.join(\", \"); } function palette() {",
+        "const style = getComputedStyle(document.documentElement);",
+        "const names = \"edge line muted soft fg cell pick accent\".split(\" \");",
+        "return Object.fromEntries(",
+        "names.map((name) => [name, style.getPropertyValue(\"--\" + name).trim()]), ); }",
+        "function show(plot, chart, large) { const canvas = element(\"canvas\"),",
+        "legend = element(\"div\", \"legend\"), header = element(\"div\", \"plot-header\", legend),",
+        "probe = element(\"div\", \"probe\"); let hidden = [], view, pointer;",
+        "canvas.setAttribute(\"role\", \"img\");",
+        "canvas.setAttribute(\"aria-label\", describe(chart)); const size = () => ({",
+        "width: canvas.clientWidth, height: canvas.clientHeight, });",
+        "function draw(target, scale, at) { const { width, height } = size();",
+        "target.width = width * scale; target.height = height * scale;",
+        "const c = target.getContext(\"2d\"); c.scale(scale, scale);",
+        "paint(c, view, { width, height }, palette(), at); return c; } function refresh() {",
+        "draw(canvas, devicePixelRatio || 1, pointer);",
+        "const reading = pointer && readAt(view, size(), pointer); probe.hidden = !reading;",
+        "if (!reading) return; const rows = reading.rows.map((row) =>",
+        "element(\"div\", \"\", row.name + \"  \" + row.value), );",
+        "probe.replaceChildren(reading.title, ...rows); const { width } = size(),",
+        "x = pointer.x + canvas.offsetLeft, left = pointer.x <= width / 2;",
+        "probe.style.left = left ? x + 14 + \"px\" : \"\";",
+        "probe.style.right = left ? \"\" : plot.clientWidth - x + 14 + \"px\"; }",
+        "function hide(names) { hidden = names; view = measure(chart, hidden);",
+        "const items = (chart.series || []).map(({ name }, i) => { const dot = element(\"i\"),",
+        "off = hidden.includes(name); dot.style.background = seriesColor(i);",
+        "const button = element(\"button\", off ? \"off\" : \"\", dot, name);",
+        "button.title = \"Toggle \" + name; button.setAttribute(\"aria-pressed\", String(!off));",
+        "button.onclick = () => { hide(off ? hidden.filter((n) => n !== name) : [...hidden, name]);",
+        "legend.children[i].focus(); }; return button; });",
+        "if (!chart.series) items.push(element(\"span\", \"\", chart.name)); if (hidden.length)",
+        "items.push(cloverPage.button(\"reset\", \"Reset series\", () => hide([])));",
+        "legend.replaceChildren(...items); if (canvas.clientWidth) refresh(); } header.append(",
+        "cloverPage.button(\"save\", \"Download plot as PNG\", () => {",
+        "const file = element(\"canvas\"), c = draw(file, 2);",
+        "c.globalCompositeOperation = \"destination-over\"; c.fillStyle = palette().cell;",
+        "c.fillRect(0, 0, file.width, file.height);",
+        "file.toBlob((blob) => cloverPage.save(blob, \"plot.png\")); }), ); if (!large)",
+        "header.append( cloverPage.button(\"expand\", \"Expand plot\", () => expand(chart)), );",
+        "canvas.onpointermove = (event) => { pointer = { x: event.offsetX, y: event.offsetY };",
+        "refresh(); }; canvas.onpointerleave = () => { pointer = undefined; refresh(); };",
+        "probe.hidden = true; plot.classList.add(\"plot\"); plot.append(header, canvas, probe);",
+        "hide([]); const observer = new ResizeObserver(() => canvas.clientWidth && refresh());",
+        "observer.observe(canvas); matchMedia(\"(prefers-color-scheme: dark)\").addEventListener(",
+        "\"change\", () => canvas.isConnected && refresh(), ); } function expand(chart) {",
+        "const plot = element(\"div\"),",
+        "close = cloverPage.button(\"close\", \"Close\", () => dialog.close()),",
+        "title = element(\"h2\", \"\", chart.title || \"Plot\"),",
+        "dialog = element(\"dialog\", \"\", element(\"header\", \"\", title, close), plot);",
+        "dialog.setAttribute(\"aria-label\", chart.title || \"Plot\");",
+        "dialog.onclose = () => dialog.remove();",
+        "dialog.onclick = (event) => event.target === dialog && dialog.close();",
+        "document.body.append(dialog); dialog.showModal(); show(plot, chart, true); }",
+        "function cloverChart(script, chart) { const figure = script.parentElement;",
+        "script.remove(); show(figure, chart, false); } return cloverChart; })();",
+        NULL};
+    clover_write_lines(file, lines);
+}
+/* ---- end of plot/page.css, chart.js and page.js ---- */
+
+CLOVER_FUNCTION void clover_write_number(FILE *file, double value) {
+    char text[64];
+    if (!clover_is_finite(value)) {
+        fputs("null", file);
+        return;
+    }
+    /* 15 digits are the same with every compiler. The largest numbers need all
+       17, or rounding could make them infinite. */
+    clover_format(value, value > 1e307 || value < -1e307 ? 17 : 15, text);
+    fputs(text, file);
+}
+/* Writes a text between quotes for JavaScript. A < could end the script. */
+CLOVER_FUNCTION void clover_write_quoted(FILE *file, const char *text) {
+    fputc('"', file);
+    for (; *text; text++) {
+        unsigned char c = (unsigned char)*text;
+        if (c < 32 || c == '"' || c == '\\' || c == '<') fprintf(file, "\\u%04x", (unsigned)c);
+        else fputc(c, file);
+    }
+    fputc('"', file);
+}
+CLOVER_FUNCTION void clover_write_field(FILE *file, const char *name, const char *text) {
+    if (!*text) return;
+    fprintf(file, ",%s:", name);
+    clover_write_quoted(file, text);
+}
+
+/* The data of a chart, as chart.js describes it */
+CLOVER_FUNCTION void clover_write_chart(FILE *file, const clover_item *item) {
+    static const char *const kinds[5] = {"", "lines", "bars", "histogram", "heatmap"};
+    const clover_chart *chart = (const clover_chart *)item->data;
+    int s, i;
+    size_t p;
+    if (!clover_get_plot()->drawn) {
+        clover_get_plot()->drawn = 1;
+        fputs("<style>\n", file);
+        clover_write_plot_style(file);
+        fputs("</style>\n<script>\n", file);
+        clover_write_plot_script(file);
+        fputs("</script>\n<noscript>Charts need a browser with JavaScript.</noscript>\n", file);
+    }
+    fprintf(file, "<figure><script>cloverChart(document.currentScript,{kind:\"%s\"",
+            kinds[chart->kind]);
+    clover_write_field(file, "title", chart->title);
+    clover_write_field(file, "x", chart->x);
+    clover_write_field(file, "y", chart->y);
+    if (chart->kind == CLOVER_HEATMAP) {
+        clover_write_field(file, "name", chart->series[0].name);
+        fprintf(file, ",columns:%d,values:[", chart->columns);
+        for (p = 0; p < chart->series[0].count; p++) {
+            if (p) fputc(',', file);
+            clover_write_number(file, chart->series[0].values[p]);
+        }
+        fputs("]})</script></figure>\n", file);
+        return;
+    }
+    if (chart->kind == CLOVER_HISTOGRAM && chart->bins) fprintf(file, ",bins:%d", chart->bins);
+    if (chart->kind == CLOVER_BARS) {
+        fputs(",labels:[", file);
+        for (i = 0; i < chart->label_count; i++) {
+            if (i) fputc(',', file);
+            clover_write_quoted(file, chart->labels[i]);
+        }
+        fputc(']', file);
+    }
+    fputs(",series:[", file);
+    for (s = 0; s < chart->series_count; s++) {
+        const clover_series *series = &chart->series[s];
+        size_t count = chart->kind == CLOVER_BARS ? (size_t)chart->label_count : series->count;
+        fputs(s ? ",\n{name:" : "\n{name:", file);
+        clover_write_quoted(file, series->name);
+        fputs(chart->kind == CLOVER_LINES ? ",points:[" : ",values:[", file);
+        for (p = 0; p < count; p++) {
+            if (p) fputc(',', file);
+            if (chart->kind == CLOVER_LINES) {
+                fputc('[', file);
+                clover_write_number(file, series->values[2 * p]);
+                fputc(',', file);
+                clover_write_number(file, series->values[2 * p + 1]);
+                fputc(']', file);
+            } else if (chart->kind == CLOVER_BARS && !series->set[p]) {
+                fputs("null", file);
+            } else {
+                clover_write_number(file, series->values[p]);
+            }
+        }
+        fputs("]}", file);
+    }
+    fputs("]})</script></figure>\n", file);
+}
+
 CLOVER_FUNCTION clover_chart *clover_new_chart(const char *title, const char *x, const char *y) {
     clover_chart *chart = (clover_chart *)clover_allocate(sizeof *chart);
     chart->title = clover_copy_text(title, 512);

@@ -66,8 +66,9 @@ int main(void) {
 
 In Clover Notebook, charts appear beside the terminal, or below the notebook cell that made them. Point at a chart to read its values, enlarge it or save it as a PNG file.
 
-In every other program, charts are saved as a web page when the program ends: `clover-output.html`, in the folder where the program runs. The terminal says so. Open the page in any browser, also offline. Point at a bar to read its value. `plot.h`, `picture.h` and `sound.h` share one page. The next run replaces it.
+In every other program, charts are saved as a web page when the program ends: `clover-output.html`, in the folder where the program runs. The terminal says so. Open the page in any browser, also offline. Charts look and work there as in Clover Notebook: point at one to read its values, click a name to hide its data, enlarge the chart or save it as a PNG file. Dark computers get a dark page. `plot.h`, `picture.h` and `sound.h` share one page. The next run replaces it.
 
+- To open the page in your browser at the end of every run, write `#define CLOVER_OPEN_PAGE` above the includes. Clover Notebook ignores this line.
 - To save it elsewhere, set the environment variable `CLOVER_OUTPUT` to a path.
 - A program that crashes or calls `abort` saves no page. `exit` and the end of `main` do.
 - Call the functions from one thread only.

@@ -61,8 +61,9 @@ int main(void) {
 
 In Clover Notebook, a player appears beside the terminal, or below the notebook cell that made the sound. The sound can be saved as a WAV file. The first one starts by itself if the browser allows it.
 
-In every other program, sounds are saved as a web page when the program ends: `clover-output.html`, in the folder where the program runs. The terminal says so. Open the page in any browser, also offline. Press play on the page to hear a sound. `plot.h`, `picture.h` and `sound.h` share one page. The next run replaces it.
+In every other program, sounds are saved as a web page when the program ends: `clover-output.html`, in the folder where the program runs. The terminal says so. Open the page in any browser, also offline. Press play on the page to hear a sound. A button saves it as a WAV file. `plot.h`, `picture.h` and `sound.h` share one page. The next run replaces it.
 
+- To open the page in your browser at the end of every run, write `#define CLOVER_OPEN_PAGE` above the includes. Clover Notebook ignores this line.
 - To save it elsewhere, set the environment variable `CLOVER_OUTPUT` to a path.
 - A program that crashes or calls `abort` saves no page. `exit` and the end of `main` do.
 - Call the functions from one thread only.
