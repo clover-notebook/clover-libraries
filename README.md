@@ -1,6 +1,6 @@
 # Clover Notebook libraries
 
-The C libraries made for [Clover Notebook](https://ide.clover-notebook.net), the C and C++ IDE in your browser, which runs every version from C90 to C23 and from C++98 to C++26. They work the same in every other C and C++ program: Code::Blocks, CLion, VS Code, Visual Studio or a terminal, on Windows, macOS and Linux.
+The C libraries made for [Clover Notebook](https://clover-notebook.net), the C and C++ IDE for your browser and your desktop, which runs every version from C90 to C23 and from C++98 to C++26. They work the same in every other C and C++ program: Code::Blocks, CLion, VS Code, Visual Studio or a terminal, on Windows, macOS and Linux.
 
 | Library | What it does | Files to copy |
 | --- | --- | --- |
