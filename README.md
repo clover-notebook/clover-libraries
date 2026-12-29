@@ -2,14 +2,16 @@
 
 The C libraries made for [Clover Notebook](https://clover-notebook.net), the C and C++ IDE for your browser and your desktop, which runs every version from C90 to C23 and from C++98 to C++26. They work the same in every other C and C++ program: Code::Blocks, CLion, VS Code, Visual Studio or a terminal, on Windows, macOS and Linux.
 
-| Library | What it does | Files to copy |
-| --- | --- | --- |
-| [plot.h](plot/README.md) | Line plots, bar charts, histograms and heatmaps | [plot.h](plot/plot.h) |
-| [picture.h](picture/README.md) | Shows pixels as a picture | [picture.h](picture/picture.h) |
-| [sound.h](sound/README.md) | Plays the samples a program computes | [sound.h](sound/sound.h) |
-| [stats.h](stats/README.md) | Mean, range, variance and standard deviation of a stream of numbers | [stats.h](stats/stats.h) |
-| [soundfont.h](soundfont/README.md) | Instruments and drums for TinySoundFont | [soundfont.h](soundfont/soundfont.h), [soundfont.c](soundfont/soundfont.c) and TinySoundFont |
-| [microui_raylib.h](microui_raylib/README.md) | Shows microui's buttons and sliders in a raylib window | [microui_raylib.h](microui_raylib/microui_raylib.h), microui and raylib |
+**[Read the documentation →](https://clover-notebook.net/docs/)** Every function, with examples that you can try in your browser.
+
+| Library | What it does | Documentation | Files to copy |
+| --- | --- | --- | --- |
+| [plot.h](plot/README.md) | Line plots, bar charts, histograms and heatmaps | [plot.h](https://clover-notebook.net/docs/plot.html) | [plot.h](plot/plot.h) |
+| [picture.h](picture/README.md) | Shows pixels as a picture | [picture.h](https://clover-notebook.net/docs/picture.html) | [picture.h](picture/picture.h) |
+| [sound.h](sound/README.md) | Plays the samples a program computes | [sound.h](https://clover-notebook.net/docs/sound.html) | [sound.h](sound/sound.h) |
+| [stats.h](stats/README.md) | Mean, range, variance and standard deviation of a stream of numbers | [stats.h](https://clover-notebook.net/docs/stats.html) | [stats.h](stats/stats.h) |
+| [soundfont.h](soundfont/README.md) | Instruments and drums for TinySoundFont | [soundfont.h](https://clover-notebook.net/docs/soundfont.html) · [TinySoundFont](https://github.com/schellingb/TinySoundFont) | [soundfont.h](soundfont/soundfont.h), [soundfont.c](soundfont/soundfont.c) and TinySoundFont |
+| [microui_raylib.h](microui_raylib/README.md) | Shows microui's buttons and sliders in a raylib window | [microui_raylib.h](https://clover-notebook.net/docs/microui_raylib.html) · [microui](https://github.com/rxi/microui/blob/master/doc/usage.md) · [raylib](https://www.raylib.com/cheatsheet/cheatsheet.html) | [microui_raylib.h](microui_raylib/microui_raylib.h), microui and raylib |
 
 <a href="plot/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="plot/images/plot-wave-dark.webp"><img src="plot/images/plot-wave-light.webp" height="120" alt="A line plot made with plot.h"></picture></a>
 <a href="plot/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="plot/images/plot-heatmap-dark.webp"><img src="plot/images/plot-heatmap-light.webp" height="120" alt="A heatmap made with plot.h"></picture></a>
@@ -27,7 +29,7 @@ int main(void) {
 }
 ```
 
-In Clover Notebook, the chart appears beside the terminal. Elsewhere, the program saves it as `clover-output.html`, a page for any browser where everything looks the same as in Clover Notebook. The page of each library explains every function and how to import it in your editor.
+In Clover Notebook, the chart appears beside the terminal. Elsewhere, the program saves it as `clover-output.html`, a page for any browser where everything looks the same as in Clover Notebook. The [documentation](https://clover-notebook.net/docs/) explains every function of each library and how to import it in your editor.
 
 With CMake, you can also add this repository to your project:
 
